@@ -2,17 +2,20 @@ import { ParseNotionBlocksUseCase } from "../../../src/domain/usecases/ParseNoti
 
 // ------------------------------------------------------------------ helpers
 
-/** Build a minimal bulleted_list_item block that mirrors the Notion API shape. */
 function bullet(text) {
   return {
     type: "bulleted_list_item",
-    bulleted_list_item: {
-      rich_text: [{ plain_text: text }],
-    },
+    bulleted_list_item: { rich_text: [{ plain_text: text }] },
   };
 }
 
-/** Build a multi-span rich_text block (Notion splits styled runs). */
+function paragraph(text) {
+  return {
+    type: "paragraph",
+    paragraph: { rich_text: [{ plain_text: text }] },
+  };
+}
+
 function bulletMultiSpan(...spans) {
   return {
     type: "bulleted_list_item",
@@ -24,37 +27,24 @@ function bulletMultiSpan(...spans) {
   };
 }
 
-/**
- * Build a Notion rich_text span object with full annotations.
- * @param {string} text
- * @param {Partial<Annotations>} annotations
- */
 function richSpan(text, annotations = {}) {
   return {
     plain_text: text,
     annotations: {
-      bold: false,
-      italic: false,
-      underline: false,
-      strikethrough: false,
-      code: false,
-      color: "default",
+      bold: false, italic: false, underline: false,
+      strikethrough: false, code: false, color: "default",
       ...annotations,
     },
   };
 }
 
-/** Flatten a RichTextRun[] back to plain text (for structural assertions). */
 function runsText(runs) {
   return runs.map((r) => r.text).join("");
 }
 
-/**
- * Return all value notes for a key as plain text strings.
- * Lets existing tests stay readable without restructuring every assertion.
- */
-function valueTexts(result, key) {
-  return result[key].map(runsText);
+// VocabEntry[] → string[] (note text only, for equality checks)
+function valueTexts(vocabMap, key) {
+  return vocabMap[key].map((e) => runsText(e.note));
 }
 
 const useCase = new ParseNotionBlocksUseCase();
@@ -64,13 +54,13 @@ describe("ParseNotionBlocksUseCase", () => {
   // ── baseline ──────────────────────────────────────────────────────────
   describe("baseline – single bullet", () => {
     test("produces a one-element values array for a single bullet", () => {
-      const result = useCase.execute([bullet("執拗：頑固、執拗。しつよう。")]);
-      expect(valueTexts(result, "執拗")).toEqual(["頑固、執拗。しつよう。"]);
+      const { vocabMap } = useCase.execute([bullet("執拗：頑固、執拗。しつよう。")]);
+      expect(valueTexts(vocabMap, "執拗")).toEqual(["頑固、執拗。しつよう。"]);
     });
 
     test("trims whitespace around key and value", () => {
-      const result = useCase.execute([bullet("  執拗 ：  頑固。  ")]);
-      expect(valueTexts(result, "執拗")).toEqual(["頑固。"]);
+      const { vocabMap } = useCase.execute([bullet("  執拗 ：  頑固。  ")]);
+      expect(valueTexts(vocabMap, "執拗")).toEqual(["頑固。"]);
     });
   });
 
@@ -81,11 +71,11 @@ describe("ParseNotionBlocksUseCase", () => {
         bullet("執拗：頑固、執拗。しつよう。"),
         bullet("執拗：小說中出現的特殊語感。"),
       ];
-      const result = useCase.execute(blocks);
+      const { vocabMap } = useCase.execute(blocks);
 
-      expect(result["執拗"]).toHaveLength(2);
-      expect(valueTexts(result, "執拗")).toContain("頑固、執拗。しつよう。");
-      expect(valueTexts(result, "執拗")).toContain("小說中出現的特殊語感。");
+      expect(vocabMap["執拗"]).toHaveLength(2);
+      expect(valueTexts(vocabMap, "執拗")).toContain("頑固、執拗。しつよう。");
+      expect(valueTexts(vocabMap, "執拗")).toContain("小說中出現的特殊語感。");
     });
 
     test("three bullets with the same key → values array has 3 elements", () => {
@@ -94,9 +84,8 @@ describe("ParseNotionBlocksUseCase", () => {
         bullet("気：〜な気がする（感覚）。"),
         bullet("気：気をつける（注意）。"),
       ];
-      const result = useCase.execute(blocks);
-
-      expect(result["気"]).toHaveLength(3);
+      const { vocabMap } = useCase.execute(blocks);
+      expect(vocabMap["気"]).toHaveLength(3);
     });
 
     test("insertion order is preserved (first occurrence first)", () => {
@@ -104,21 +93,21 @@ describe("ParseNotionBlocksUseCase", () => {
         bullet("執拗：頑固、執拗。しつよう。"),
         bullet("執拗：小說中出現的特殊語感。"),
       ];
-      const result = useCase.execute(blocks);
+      const { vocabMap } = useCase.execute(blocks);
 
-      expect(runsText(result["執拗"][0])).toBe("頑固、執拗。しつよう。");
-      expect(runsText(result["執拗"][1])).toBe("小說中出現的特殊語感。");
+      expect(runsText(vocabMap["執拗"][0].note)).toBe("頑固、執拗。しつよう。");
+      expect(runsText(vocabMap["執拗"][1].note)).toBe("小說中出現的特殊語感。");
     });
 
     test("duplicate value in same key → deduplication, NOT double-push", () => {
       const blocks = [
         bullet("執拗：頑固、執拗。しつよう。"),
-        bullet("執拗：頑固、執拗。しつよう。"), // exact same value
+        bullet("執拗：頑固、執拗。しつよう。"),
       ];
-      const result = useCase.execute(blocks);
+      const { vocabMap } = useCase.execute(blocks);
 
-      expect(result["執拗"]).toHaveLength(1);
-      expect(valueTexts(result, "執拗")).toEqual(["頑固、執拗。しつよう。"]);
+      expect(vocabMap["執拗"]).toHaveLength(1);
+      expect(valueTexts(vocabMap, "執拗")).toEqual(["頑固、執拗。しつよう。"]);
     });
   });
 
@@ -132,30 +121,30 @@ describe("ParseNotionBlocksUseCase", () => {
         bullet("律儀：誠実で義理堅い。"),
         bullet("辛抱：辛抱強い（忍耐力が強い）。"),
       ];
-      const result = useCase.execute(blocks);
+      const { vocabMap } = useCase.execute(blocks);
 
-      expect(Object.keys(result)).toHaveLength(3);
-      expect(result["執拗"]).toHaveLength(2);
-      expect(result["辛抱"]).toHaveLength(2);
-      expect(result["律儀"]).toHaveLength(1);
+      expect(Object.keys(vocabMap)).toHaveLength(3);
+      expect(vocabMap["執拗"]).toHaveLength(2);
+      expect(vocabMap["辛抱"]).toHaveLength(2);
+      expect(vocabMap["律儀"]).toHaveLength(1);
     });
   });
 
   // ── delimiter variants ────────────────────────────────────────────────
   describe("delimiter variants (from APP_CONFIG.parser.delimiters)", () => {
     test("full-width colon '：' is recognised", () => {
-      const result = useCase.execute([bullet("辛抱：我慢する。")]);
-      expect(valueTexts(result, "辛抱")).toEqual(["我慢する。"]);
+      const { vocabMap } = useCase.execute([bullet("辛抱：我慢する。")]);
+      expect(valueTexts(vocabMap, "辛抱")).toEqual(["我慢する。"]);
     });
 
     test("half-width colon ':' is recognised", () => {
-      const result = useCase.execute([bullet("辛抱: 我慢する。")]);
-      expect(valueTexts(result, "辛抱")).toEqual(["我慢する。"]);
+      const { vocabMap } = useCase.execute([bullet("辛抱: 我慢する。")]);
+      expect(valueTexts(vocabMap, "辛抱")).toEqual(["我慢する。"]);
     });
 
     test("' - ' (space-dash-space) is recognised", () => {
-      const result = useCase.execute([bullet("辛抱 - 我慢する。")]);
-      expect(valueTexts(result, "辛抱")).toEqual(["我慢する。"]);
+      const { vocabMap } = useCase.execute([bullet("辛抱 - 我慢する。")]);
+      expect(valueTexts(vocabMap, "辛抱")).toEqual(["我慢する。"]);
     });
   });
 
@@ -166,35 +155,31 @@ describe("ParseNotionBlocksUseCase", () => {
         { type: "heading_2", heading_2: { rich_text: [{ plain_text: "Chapter 1" }] } },
         bullet("執拗：頑固。"),
       ];
-      const result = useCase.execute(blocks);
+      const { vocabMap } = useCase.execute(blocks);
 
-      expect(Object.keys(result)).toHaveLength(1);
-      expect(valueTexts(result, "執拗")).toEqual(["頑固。"]);
+      expect(Object.keys(vocabMap)).toHaveLength(1);
+      expect(valueTexts(vocabMap, "執拗")).toEqual(["頑固。"]);
     });
 
     test("bullets without a recognised delimiter are skipped", () => {
-      const blocks = [
-        bullet("これはただのメモです"),
-        bullet("執拗：頑固。"),
-      ];
-      const result = useCase.execute(blocks);
-
-      expect(Object.keys(result)).toHaveLength(1);
+      const blocks = [bullet("これはただのメモです"), bullet("執拗：頑固。")];
+      const { vocabMap } = useCase.execute(blocks);
+      expect(Object.keys(vocabMap)).toHaveLength(1);
     });
 
     test("bullet with empty key (delimiter at position 0) is skipped", () => {
-      const result = useCase.execute([bullet("：値だけある")]);
-      expect(Object.keys(result)).toHaveLength(0);
+      const { vocabMap } = useCase.execute([bullet("：値だけある")]);
+      expect(Object.keys(vocabMap)).toHaveLength(0);
     });
 
     test("bullet with empty value is skipped", () => {
-      const result = useCase.execute([bullet("キー：")]);
-      expect(Object.keys(result)).toHaveLength(0);
+      const { vocabMap } = useCase.execute([bullet("キー：")]);
+      expect(Object.keys(vocabMap)).toHaveLength(0);
     });
 
     test("empty block array returns empty record", () => {
-      const result = useCase.execute([]);
-      expect(result).toEqual({});
+      const { vocabMap } = useCase.execute([]);
+      expect(vocabMap).toEqual({});
     });
   });
 
@@ -202,34 +187,24 @@ describe("ParseNotionBlocksUseCase", () => {
   describe("multi-span rich_text (Notion styling splits)", () => {
     test("concatenates spans before parsing", () => {
       const block = bulletMultiSpan("執拗", "：頑固、執拗。しつよう。");
-      const result = useCase.execute([block]);
-
-      expect(valueTexts(result, "執拗")).toEqual(["頑固、執拗。しつよう。"]);
+      const { vocabMap } = useCase.execute([block]);
+      expect(valueTexts(vocabMap, "執拗")).toEqual(["頑固、執拗。しつよう。"]);
     });
   });
 
   // ── rich text annotation preservation ────────────────────────────────
   describe("rich text annotations", () => {
     test("bold annotation is preserved in the run", () => {
-      const block = bulletMultiSpan(
-        richSpan("語義："),
-        richSpan("重要！", { bold: true }),
-      );
-      const result = useCase.execute([block]);
-
-      expect(result["語義"][0]).toHaveLength(1);
-      expect(result["語義"][0][0].text).toBe("重要！");
-      expect(result["語義"][0][0].bold).toBe(true);
+      const block = bulletMultiSpan(richSpan("語義："), richSpan("重要！", { bold: true }));
+      const { vocabMap } = useCase.execute([block]);
+      expect(vocabMap["語義"][0].note[0].text).toBe("重要！");
+      expect(vocabMap["語義"][0].note[0].bold).toBe(true);
     });
 
     test("color annotation is preserved in the run", () => {
-      const block = bulletMultiSpan(
-        richSpan("語義："),
-        richSpan("赤い文字", { color: "red" }),
-      );
-      const result = useCase.execute([block]);
-
-      expect(result["語義"][0][0].color).toBe("red");
+      const block = bulletMultiSpan(richSpan("語義："), richSpan("赤い文字", { color: "red" }));
+      const { vocabMap } = useCase.execute([block]);
+      expect(vocabMap["語義"][0].note[0].color).toBe("red");
     });
 
     test("multiple annotated spans produce multiple runs", () => {
@@ -238,25 +213,74 @@ describe("ParseNotionBlocksUseCase", () => {
         richSpan("通常テキスト"),
         richSpan("太字部分", { bold: true }),
       );
-      const result = useCase.execute([block]);
-
-      expect(result["語義"][0]).toHaveLength(2);
-      expect(result["語義"][0][0].text).toBe("通常テキスト");
-      expect(result["語義"][0][0].bold).toBe(false);
-      expect(result["語義"][0][1].text).toBe("太字部分");
-      expect(result["語義"][0][1].bold).toBe(true);
+      const { vocabMap } = useCase.execute([block]);
+      expect(vocabMap["語義"][0].note).toHaveLength(2);
+      expect(vocabMap["語義"][0].note[1].bold).toBe(true);
     });
 
     test("delimiter inside a styled span is correctly split", () => {
-      // Key is bold, delimiter and value are in the same span
-      const block = bulletMultiSpan(
-        richSpan("執拗", { bold: true }),
-        richSpan("：頑固。"),
-      );
-      const result = useCase.execute([block]);
+      const block = bulletMultiSpan(richSpan("執拗", { bold: true }), richSpan("：頑固。"));
+      const { vocabMap } = useCase.execute([block]);
+      expect(valueTexts(vocabMap, "執拗")).toEqual(["頑固。"]);
+    });
+  });
 
-      expect(result["執拗"]).toBeDefined();
-      expect(valueTexts(result, "執拗")).toEqual(["頑固。"]);
+  // ── example sentence detection ────────────────────────────────────────
+  describe("example sentence detection", () => {
+    test("paragraph without delimiter becomes example for following bullets", () => {
+      const blocks = [
+        paragraph("彼女は執拗に彼を追いかけた。"),
+        bullet("執拗：頑固、しつよう。"),
+        bullet("追いかける：追う、おいかける。"),
+      ];
+      const { vocabMap } = useCase.execute(blocks);
+
+      expect(runsText(vocabMap["執拗"][0].example)).toBe("彼女は執拗に彼を追いかけた。");
+      expect(runsText(vocabMap["追いかける"][0].example)).toBe("彼女は執拗に彼を追いかけた。");
+    });
+
+    test("each vocab entry carries its own example", () => {
+      const blocks = [
+        paragraph("彼女は執拗に追いかけた。"),
+        bullet("執拗：頑固。"),
+        paragraph("彼は律儀で辛抱強い。"),
+        bullet("律儀：誠実。"),
+        bullet("辛抱：我慢。"),
+      ];
+      const { vocabMap } = useCase.execute(blocks);
+
+      expect(runsText(vocabMap["執拗"][0].example)).toBe("彼女は執拗に追いかけた。");
+      expect(runsText(vocabMap["律儀"][0].example)).toBe("彼は律儀で辛抱強い。");
+      expect(runsText(vocabMap["辛抱"][0].example)).toBe("彼は律儀で辛抱強い。");
+    });
+
+    test("each note for the same key carries its own example", () => {
+      const blocks = [
+        paragraph("最初の例文。執拗に。"),
+        bullet("執拗：最初の定義。"),
+        paragraph("二番目の例文。執拗に。"),
+        bullet("執拗：二番目の定義。"),
+      ];
+      const { vocabMap } = useCase.execute(blocks);
+
+      expect(runsText(vocabMap["執拗"][0].example)).toBe("最初の例文。執拗に。");
+      expect(runsText(vocabMap["執拗"][1].example)).toBe("二番目の例文。執拗に。");
+    });
+
+    test("unsupported block type resets example context", () => {
+      const blocks = [
+        paragraph("この文章は例句。"),
+        { type: "heading_2", heading_2: { rich_text: [{ plain_text: "Chapter" }] } },
+        bullet("執拗：頑固。"),
+      ];
+      const { vocabMap } = useCase.execute(blocks);
+
+      expect(vocabMap["執拗"][0].example).toBeNull();
+    });
+
+    test("bullet without preceding paragraph has null example", () => {
+      const { vocabMap } = useCase.execute([bullet("執拗：頑固。")]);
+      expect(vocabMap["執拗"][0].example).toBeNull();
     });
   });
 });

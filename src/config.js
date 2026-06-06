@@ -14,6 +14,8 @@ export const APP_CONFIG = {
     tooltipBgColor: "#000000",
 
     tooltipDelayMs: 200,
+
+    exampleSentenceEnabled: true,
   },
 
   performance: {
@@ -22,5 +24,9 @@ export const APP_CONFIG = {
 
   notionBlockTypes: {
     types: ["bulleted_list_item", "numbered_list_item"],
+  },
+
+  notionBlockSourceTypes: {
+    types: ["paragraph"],
   },
 };

@@ -94,6 +94,46 @@
             class="w-8 h-7 rounded cursor-pointer border border-gray-200 p-0.5"
           />
         </div>
+        <div class="flex items-center justify-between">
+          <label for="exampleToggle" class="text-xs text-gray-600 cursor-pointer">顯示例句</label>
+          <div class="relative">
+            <input type="checkbox" id="exampleToggle" class="sr-only peer" />
+            <div class="w-8 h-4 rounded-full bg-gray-300 transition-colors
+                        peer-checked:bg-yellow-400
+                        after:content-[''] after:absolute after:top-0.5 after:left-0.5
+                        after:w-3 after:h-3 after:bg-white after:rounded-full
+                        after:transition-transform peer-checked:after:translate-x-4">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Parse settings ───────────────────────────────────────────── -->
+      <div class="space-y-2">
+        <p class="text-[11px] font-medium text-gray-500">
+          解析設定
+          <span class="text-yellow-500 font-normal">（更改後需重新同步）</span>
+        </p>
+        <div>
+          <label for="vocabTypesInput" class="block text-[11px] text-gray-500 mb-1">詞彙 Block 類型</label>
+          <input id="vocabTypesInput" type="text"
+            placeholder="bulleted_list_item, numbered_list_item"
+            autocomplete="off" spellcheck="false"
+            class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-md
+                   placeholder:text-gray-300
+                   focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-transparent
+                   transition-shadow" />
+        </div>
+        <div>
+          <label for="sourceTypesInput" class="block text-[11px] text-gray-500 mb-1">例句來源 Block 類型</label>
+          <input id="sourceTypesInput" type="text"
+            placeholder="paragraph"
+            autocomplete="off" spellcheck="false"
+            class="w-full px-2.5 py-1.5 text-xs border border-gray-200 rounded-md
+                   placeholder:text-gray-300
+                   focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-transparent
+                   transition-shadow" />
+        </div>
       </div>
 
       <!-- ── Status message ─────────────────────────────────────────── -->

@@ -1,3 +1,5 @@
+import { APP_CONFIG } from "../../config.js";
+
 /**
  * StorageRepositoryImpl
  *
@@ -17,6 +19,9 @@ const STORAGE_KEYS = Object.freeze({
   HIGHLIGHT_ENABLED: "highlightEnabled",
   HIGHLIGHT_COLOR: "highlightColor",
   TOOLTIP_BG_COLOR: "tooltipBgColor",
+  EXAMPLE_SENTENCE_ENABLED: "exampleSentenceEnabled",
+  NOTION_BLOCK_TYPES:       "notionBlockTypes",
+  NOTION_SOURCE_TYPES:      "notionSourceTypes",
 });
 
 // ---------- low-level chrome.storage helpers ----------
@@ -128,6 +133,18 @@ export class StorageRepositoryImpl {
     return stored === undefined ? true : stored;
   }
 
+  /** @param {boolean} enabled */
+  async saveExampleSentenceEnabled(enabled) {
+    await chromeSet({ [STORAGE_KEYS.EXAMPLE_SENTENCE_ENABLED]: enabled });
+  }
+
+  /** @returns {Promise<boolean>} */
+  async getExampleSentenceEnabled() {
+    const result = await chromeGet([STORAGE_KEYS.EXAMPLE_SENTENCE_ENABLED]);
+    const stored = result[STORAGE_KEYS.EXAMPLE_SENTENCE_ENABLED];
+    return stored === undefined ? APP_CONFIG.styles.exampleSentenceEnabled : stored;
+  }
+
   /** @param {string} hex  e.g. "#fef08a" */
   async saveHighlightColor(hex) {
     await chromeSet({ [STORAGE_KEYS.HIGHLIGHT_COLOR]: hex });
@@ -136,7 +153,7 @@ export class StorageRepositoryImpl {
   /** @returns {Promise<string>} */
   async getHighlightColor() {
     const result = await chromeGet([STORAGE_KEYS.HIGHLIGHT_COLOR]);
-    return result[STORAGE_KEYS.HIGHLIGHT_COLOR] ?? "#fef08a";
+    return result[STORAGE_KEYS.HIGHLIGHT_COLOR] ?? APP_CONFIG.styles.highlightColor;
   }
 
   /** @param {string} hex  e.g. "#ffffff" */
@@ -147,7 +164,29 @@ export class StorageRepositoryImpl {
   /** @returns {Promise<string>} */
   async getTooltipBgColor() {
     const result = await chromeGet([STORAGE_KEYS.TOOLTIP_BG_COLOR]);
-    return result[STORAGE_KEYS.TOOLTIP_BG_COLOR] ?? "#000000";
+    return result[STORAGE_KEYS.TOOLTIP_BG_COLOR] ?? APP_CONFIG.styles.tooltipBgColor;
+  }
+
+  /** @param {string[]} types */
+  async saveNotionBlockTypes(types) {
+    await chromeSet({ [STORAGE_KEYS.NOTION_BLOCK_TYPES]: types });
+  }
+
+  /** @returns {Promise<string[]>} */
+  async getNotionBlockTypes() {
+    const result = await chromeGet([STORAGE_KEYS.NOTION_BLOCK_TYPES]);
+    return result[STORAGE_KEYS.NOTION_BLOCK_TYPES] ?? APP_CONFIG.notionBlockTypes.types;
+  }
+
+  /** @param {string[]} types */
+  async saveNotionSourceTypes(types) {
+    await chromeSet({ [STORAGE_KEYS.NOTION_SOURCE_TYPES]: types });
+  }
+
+  /** @returns {Promise<string[]>} */
+  async getNotionSourceTypes() {
+    const result = await chromeGet([STORAGE_KEYS.NOTION_SOURCE_TYPES]);
+    return result[STORAGE_KEYS.NOTION_SOURCE_TYPES] ?? APP_CONFIG.notionBlockSourceTypes.types;
   }
 
   /**

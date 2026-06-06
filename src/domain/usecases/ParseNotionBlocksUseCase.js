@@ -4,67 +4,89 @@ import { Vocab } from "../entities/Vocab.js";
 /**
  * Pure domain use case — zero I/O, zero chrome.* calls.
  *
- * Responsibility: convert raw Notion block objects into a vocab dictionary.
+ * Converts raw Notion block objects into a vocab dictionary where every
+ * definition note carries its own example sentence.
  *
- * Output shape: Record<string, RichTextRun[][]>
- *   Each key maps to an array of notes; each note is an array of styled runs.
+ * Return shape:
+ *   { vocabMap: Record<string, VocabEntry[]> }
  *
- *   RichTextRun: { text, bold, italic, underline, strikethrough, code, color }
+ *   VocabEntry = { note: RichTextRun[], example: RichTextRun[]|null }
+ *   RichTextRun = { text, bold, italic, underline, strikethrough, code, color }
  *
- * Example:
- *   { "執拗": [ [{ text: "頑固、執拗。", bold: false, color: "default", … }] ] }
+ * Block classification:
+ *   • sourceType  (e.g. "paragraph") — when it has NO delimiter it sets the
+ *                  example context for subsequent vocab blocks.
+ *   • vocabType   (e.g. "bulleted_list_item") — when it HAS a delimiter it
+ *                  is parsed as a vocab entry; the current example context is
+ *                  attached to that specific entry.
+ *   • Any other block type resets the example context.
+ *   • A type may appear in both lists.
+ *
+ * @param {object[]} rawBlocks
+ * @param {{ vocabTypes?: string[], sourceTypes?: string[] }} [options]
  */
 export class ParseNotionBlocksUseCase {
-  /**
-   * @param {object[]} rawBlocks
-   * @returns {Record<string, RichTextRun[][]>}
-   */
-  execute(rawBlocks) {
+  execute(rawBlocks, { vocabTypes, sourceTypes } = {}) {
+    const _vocabTypes  = vocabTypes  ?? APP_CONFIG.notionBlockTypes.types;
+    const _sourceTypes = sourceTypes ?? APP_CONFIG.notionBlockSourceTypes.types;
+    const _delimiters  = APP_CONFIG.parser.delimiters;
+
     const accumulator = new Map(); // Map<string, Vocab>
 
+    /** @type {RichTextRun[]|null} */
+    let currentExample = null;
+
     for (const block of rawBlocks) {
-      if (!APP_CONFIG.notionBlockTypes.types.includes(block.type)) continue;
+      const isSource = _sourceTypes.includes(block.type);
+      const isVocab  = _vocabTypes.includes(block.type);
 
-      const richText = block[block.type]?.rich_text;
-      const plainText = extractPlainText(richText);
-      if (!plainText) continue;
-
-      const parsed = splitByFirstDelimiter(plainText, richText, APP_CONFIG.parser.delimiters);
-      if (!parsed) continue;
-
-      const { key, runs } = parsed;
-
-      if (accumulator.has(key)) {
-        accumulator.get(key).addValue(runs);
-      } else {
-        accumulator.set(key, new Vocab(key, [runs]));
+      if (!isSource && !isVocab) {
+        currentExample = null;
+        continue;
       }
+
+      const richText  = block[block.type]?.rich_text;
+      const plainText = extractPlainText(richText);
+
+      if (!plainText) {
+        if (isSource) currentExample = null;
+        continue;
+      }
+
+      const hasDelimiter = _delimiters.some((d) => plainText.includes(d));
+
+      // Source block without delimiter → becomes example context for what follows
+      if (isSource && !hasDelimiter) {
+        currentExample = sliceRichText(richText, 0);
+        continue;
+      }
+
+      // Vocab block with delimiter → parse as entry, embed current example
+      if (isVocab && hasDelimiter) {
+        const parsed = splitByFirstDelimiter(plainText, richText, _delimiters);
+        if (parsed) {
+          const entry = { note: parsed.runs, example: currentExample };
+          if (accumulator.has(parsed.key)) {
+            accumulator.get(parsed.key).addValue(entry);
+          } else {
+            accumulator.set(parsed.key, new Vocab(parsed.key, [entry]));
+          }
+        }
+      }
+      // Stray non-matching blocks do NOT reset context
     }
 
-    return toRecord(accumulator);
+    return { vocabMap: toRecord(accumulator) };
   }
 }
 
-// ---------- private helpers (module-scoped, not exported) ----------
+// ---------- private helpers ----------
 
-/**
- * Concatenate all plain_text spans in a Notion rich_text array.
- */
 function extractPlainText(richTextArray) {
   if (!Array.isArray(richTextArray) || richTextArray.length === 0) return "";
   return richTextArray.map((span) => span.plain_text ?? "").join("");
 }
 
-/**
- * Find the first matching delimiter in plainText, then extract the rich text
- * runs that correspond to the value portion (everything after the delimiter).
- * Returns null when no delimiter matches.
- *
- * @param {string}   plainText
- * @param {object[]} richTextArray  - raw Notion rich_text spans
- * @param {string[]} delimiters
- * @returns {{ key: string, runs: RichTextRun[] } | null}
- */
 function splitByFirstDelimiter(plainText, richTextArray, delimiters) {
   for (const delimiter of delimiters) {
     const idx = plainText.indexOf(delimiter);
@@ -74,14 +96,12 @@ function splitByFirstDelimiter(plainText, richTextArray, delimiters) {
     if (key.length === 0) continue;
 
     let valueOffset = idx + delimiter.length;
-    // skip leading spaces (mirrors the old .trim() on the plain-text value)
     while (valueOffset < plainText.length && plainText[valueOffset] === " ") {
       valueOffset++;
     }
 
     const runs = sliceRichText(richTextArray, valueOffset);
 
-    // trim trailing whitespace from the last run
     if (runs.length > 0) {
       const last = runs[runs.length - 1];
       last.text = last.text.trimEnd();
@@ -89,40 +109,25 @@ function splitByFirstDelimiter(plainText, richTextArray, delimiters) {
     }
 
     if (runs.length === 0) continue;
-
     return { key, runs };
   }
   return null;
 }
 
-/**
- * Extract rich text runs starting at character offset `startOffset` within
- * the concatenated plain text.  The first run may be a partial slice of a
- * span when the delimiter falls in the middle of one.
- *
- * @param {object[]} richTextArray
- * @param {number}   startOffset
- * @returns {RichTextRun[]}
- */
 function sliceRichText(richTextArray, startOffset) {
   const runs = [];
   let pos = 0;
 
   for (const span of richTextArray) {
-    const text = span.plain_text ?? "";
+    const text    = span.plain_text ?? "";
     const spanEnd = pos + text.length;
 
-    if (spanEnd <= startOffset) {
-      pos = spanEnd;
-      continue;
-    }
+    if (spanEnd <= startOffset) { pos = spanEnd; continue; }
 
-    const sliceFrom = Math.max(0, startOffset - pos);
-    const slicedText = text.slice(sliceFrom);
-
+    const slicedText = text.slice(Math.max(0, startOffset - pos));
     if (slicedText.length > 0) {
       runs.push({
-        text: slicedText,
+        text:          slicedText,
         bold:          span.annotations?.bold          ?? false,
         italic:        span.annotations?.italic        ?? false,
         underline:     span.annotations?.underline     ?? false,
@@ -131,17 +136,13 @@ function sliceRichText(richTextArray, startOffset) {
         color:         span.annotations?.color         ?? "default",
       });
     }
-
     pos = spanEnd;
   }
-
   return runs;
 }
 
 function toRecord(vocabMap) {
   const record = Object.create(null);
-  for (const [key, vocab] of vocabMap) {
-    record[key] = vocab.values;
-  }
+  for (const [key, vocab] of vocabMap) record[key] = vocab.values;
   return record;
 }

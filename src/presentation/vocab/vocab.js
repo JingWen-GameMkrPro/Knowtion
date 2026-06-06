@@ -12,6 +12,7 @@
  */
 
 import { StorageRepositoryImpl } from "../../data/repositories/StorageRepositoryImpl.js";
+import { renderNote, noteToText } from "../shared/richTextRenderer.js";
 
 // ── DOM refs ──────────────────────────────────────────────────────────────────
 
@@ -28,7 +29,7 @@ const storageRepo = new StorageRepositoryImpl();
 
 // ── In-memory data ────────────────────────────────────────────────────────────
 
-/** @type {Array<{ key: string, values: string[] }>} */
+/** @type {Array<{ key: string, values: VocabEntry[] }>} */
 let allEntries = [];
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
@@ -73,7 +74,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       ({ key, values }) =>
         key.includes(q) ||                                   // exact match (Japanese)
         key.toLowerCase().includes(lower) ||                  // case-insensitive fallback
-        values.some((v) => v.toLowerCase().includes(lower))  // search inside notes
+        values.some((v) => noteToText(v).toLowerCase().includes(lower))  // search inside notes
     );
     renderList(filtered);
     resultCountEl.textContent = filtered.length < allEntries.length
@@ -116,12 +117,14 @@ function renderList(entries) {
  *   │ 執拗                                          │
  *   │ ─────────────────────────────────────────── │
  *   │ 頑固、執拗。しつよう。                        │
+ *   │   例：彼女は執拗に彼を追いかけた。（italic） │
  *   │ ─────────────────────────────────────────── │
  *   │ 小說中出現的特殊語感。                        │
+ *   │   例：彼は二番目の例文。（italic）            │
  *   └──────────────────────────────────────────────┘
  *
- * @param {string}   key
- * @param {string[]} values
+ * @param {string}       key
+ * @param {VocabEntry[]} values
  * @returns {HTMLLIElement}
  */
 function buildCard(key, values) {
@@ -136,15 +139,22 @@ function buildCard(key, values) {
   keyEl.textContent = key;
   li.appendChild(keyEl);
 
-  // Notes
+  // Notes — each entry shows its note then its own example immediately below
   const notesWrapper = document.createElement("div");
   notesWrapper.className = "divide-y divide-gray-50";
 
-  for (const note of values) {
+  for (const entry of values) {
     const noteEl = document.createElement("p");
-    noteEl.className = "text-sm text-gray-600 py-1 leading-relaxed";
-    noteEl.textContent = note;
+    noteEl.className = "text-sm text-gray-600 pt-1 leading-relaxed";
+    renderNote(noteEl, entry.note);
     notesWrapper.appendChild(noteEl);
+
+    if (entry.example?.length) {
+      const exDiv = document.createElement("div");
+      exDiv.className = "text-xs text-gray-400 italic leading-relaxed pb-1";
+      renderNote(exDiv, entry.example);
+      notesWrapper.appendChild(exDiv);
+    }
   }
 
   li.appendChild(notesWrapper);

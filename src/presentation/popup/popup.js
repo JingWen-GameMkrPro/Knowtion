@@ -28,6 +28,9 @@ const highlightToggle     = document.getElementById("highlightToggle");
 const viewVocabBtn        = document.getElementById("viewVocabBtn");
 const highlightColorInput = document.getElementById("highlightColorInput");
 const tooltipBgInput      = document.getElementById("tooltipBgInput");
+const exampleToggle       = document.getElementById("exampleToggle");
+const vocabTypesInput     = document.getElementById("vocabTypesInput");
+const sourceTypesInput    = document.getElementById("sourceTypesInput");
 
 // ── Service instances (dependency composition root) ───────────────────────────
 
@@ -44,13 +47,18 @@ document.addEventListener("DOMContentLoaded", () => { void init(); });
  * Uses Promise.all so the three storage reads run in parallel.
  */
 async function init() {
-  const [creds, timestamp, highlightEnabled, highlightColor, tooltipBgColor] = await Promise.all([
-    storageRepo.getCredentials(),
-    storageRepo.getLastSyncTimestamp(),
-    storageRepo.getHighlightEnabled(),
-    storageRepo.getHighlightColor(),
-    storageRepo.getTooltipBgColor(),
-  ]);
+  const [creds, timestamp, highlightEnabled, highlightColor, tooltipBgColor,
+         exampleEnabled, vocabTypes, sourceTypes] =
+    await Promise.all([
+      storageRepo.getCredentials(),
+      storageRepo.getLastSyncTimestamp(),
+      storageRepo.getHighlightEnabled(),
+      storageRepo.getHighlightColor(),
+      storageRepo.getTooltipBgColor(),
+      storageRepo.getExampleSentenceEnabled(),
+      storageRepo.getNotionBlockTypes(),
+      storageRepo.getNotionSourceTypes(),
+    ]);
 
   if (creds.token)      tokenInput.value      = creds.token;
   if (creds.databaseId) databaseIdInput.value = creds.databaseId;
@@ -59,6 +67,9 @@ async function init() {
   highlightToggle.checked      = highlightEnabled;
   highlightColorInput.value    = highlightColor;
   tooltipBgInput.value         = tooltipBgColor;
+  exampleToggle.checked        = exampleEnabled;
+  vocabTypesInput.value        = vocabTypes.join(", ");
+  sourceTypesInput.value       = sourceTypes.join(", ");
 }
 
 // ── Event listeners ───────────────────────────────────────────────────────────
@@ -125,11 +136,32 @@ tooltipBgInput.addEventListener("input", async () => {
   sendToActiveTab({ type: "SET_COLORS", tooltipBgColor: color });
 });
 
+exampleToggle.addEventListener("change", async () => {
+  const enabled = exampleToggle.checked;
+  await storageRepo.saveExampleSentenceEnabled(enabled);
+  sendToActiveTab({ type: "SET_EXAMPLE_SENTENCE", enabled });
+});
+
+vocabTypesInput.addEventListener("change", async () => {
+  const types = parseTypeList(vocabTypesInput.value);
+  await storageRepo.saveNotionBlockTypes(types);
+});
+
+sourceTypesInput.addEventListener("change", async () => {
+  const types = parseTypeList(sourceTypesInput.value);
+  await storageRepo.saveNotionSourceTypes(types);
+});
+
 viewVocabBtn.addEventListener("click", () => {
   chrome.tabs.create({
     url: chrome.runtime.getURL("src/presentation/vocab/vocab.html"),
   });
 });
+
+/** Parse "bulleted_list_item, paragraph" → ["bulleted_list_item", "paragraph"] */
+function parseTypeList(raw) {
+  return raw.split(",").map((s) => s.trim()).filter(Boolean);
+}
 
 // ── Messaging helpers ─────────────────────────────────────────────────────────
 

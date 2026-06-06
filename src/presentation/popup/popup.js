@@ -1,0 +1,196 @@
+/**
+ * popup.js — Presentation layer controller for the Popup UI.
+ *
+ * Responsibilities (this file only):
+ *   - Read DOM on load and wire event listeners.
+ *   - Delegate ALL business logic to data / domain layer services.
+ *   - Own all UI state transitions (busy state, status messages, button labels).
+ *
+ * What this file must NOT do:
+ *   - Make direct fetch / HTTP calls (use NotionRepositoryImpl instead).
+ *   - Access chrome.storage directly (use StorageRepositoryImpl instead).
+ *   - Contain parsing or sync logic (that belongs to use cases / repositories).
+ */
+
+import { StorageRepositoryImpl }  from "../../data/repositories/StorageRepositoryImpl.js";
+import { NotionRepositoryImpl }   from "../../data/repositories/NotionRepositoryImpl.js";
+import { ManualSyncNotionUseCase } from "../../domain/usecases/ManualSyncNotionUseCase.js";
+
+// ── DOM refs ──────────────────────────────────────────────────────────────────
+
+const tokenInput          = document.getElementById("tokenInput");
+const databaseIdInput     = document.getElementById("databaseIdInput");
+const testBtn             = document.getElementById("testBtn");
+const syncBtn             = document.getElementById("syncBtn");
+const statusEl            = document.getElementById("statusMsg");
+const lastSyncEl          = document.getElementById("lastSyncTime");
+const highlightToggle     = document.getElementById("highlightToggle");
+const viewVocabBtn        = document.getElementById("viewVocabBtn");
+const highlightColorInput = document.getElementById("highlightColorInput");
+const tooltipBgInput      = document.getElementById("tooltipBgInput");
+
+// ── Service instances (dependency composition root) ───────────────────────────
+
+const storageRepo = new StorageRepositoryImpl();
+const notionRepo  = new NotionRepositoryImpl();
+const syncUseCase = new ManualSyncNotionUseCase(notionRepo, storageRepo);
+
+// ── Bootstrap ─────────────────────────────────────────────────────────────────
+
+document.addEventListener("DOMContentLoaded", () => { void init(); });
+
+/**
+ * Populate all UI fields from persisted storage on popup open.
+ * Uses Promise.all so the three storage reads run in parallel.
+ */
+async function init() {
+  const [creds, timestamp, highlightEnabled, highlightColor, tooltipBgColor] = await Promise.all([
+    storageRepo.getCredentials(),
+    storageRepo.getLastSyncTimestamp(),
+    storageRepo.getHighlightEnabled(),
+    storageRepo.getHighlightColor(),
+    storageRepo.getTooltipBgColor(),
+  ]);
+
+  if (creds.token)      tokenInput.value      = creds.token;
+  if (creds.databaseId) databaseIdInput.value = creds.databaseId;
+
+  lastSyncEl.textContent       = timestamp ? formatTimestamp(timestamp) : "尚未進行同步";
+  highlightToggle.checked      = highlightEnabled;
+  highlightColorInput.value    = highlightColor;
+  tooltipBgInput.value         = tooltipBgColor;
+}
+
+// ── Event listeners ───────────────────────────────────────────────────────────
+
+testBtn.addEventListener("click", async () => {
+  const { token, databaseId } = readInputs();
+  if (!assertInputsFilled(token, databaseId)) return;
+
+  // Save credentials before testing so they survive a popup close.
+  await storageRepo.saveCredentials({ token, databaseId });
+
+  testBtn.textContent = "測試中…";
+  setBusy(true);
+
+  try {
+    await notionRepo.testConnection(token, databaseId);
+    showStatus("連線成功！憑證已儲存。", "success");
+  } catch (err) {
+    showStatus(`連線失敗：${err.message}`, "error");
+  } finally {
+    testBtn.textContent = "測試連線";
+    setBusy(false);
+  }
+});
+
+syncBtn.addEventListener("click", async () => {
+  const { token, databaseId } = readInputs();
+  if (!assertInputsFilled(token, databaseId)) return;
+
+  // Persist credentials so they survive a popup close mid-sync.
+  await storageRepo.saveCredentials({ token, databaseId });
+
+  syncBtn.textContent = "同步中…";
+  setBusy(true);
+  showStatus("正在從 Notion 拉取詞彙…", "loading");
+
+  try {
+    const { syncedAt } = await syncUseCase.execute(token, databaseId);
+    lastSyncEl.textContent = formatTimestamp(syncedAt);
+    showStatus("同步成功！", "success");
+  } catch (err) {
+    showStatus(`同步失敗：${err.message}`, "error");
+  } finally {
+    syncBtn.textContent = "立即同步";
+    setBusy(false);
+  }
+});
+
+highlightToggle.addEventListener("change", async () => {
+  const enabled = highlightToggle.checked;
+  await storageRepo.saveHighlightEnabled(enabled);
+  sendToActiveTab({ type: "SET_HIGHLIGHT", enabled });
+});
+
+highlightColorInput.addEventListener("input", async () => {
+  const color = highlightColorInput.value;
+  await storageRepo.saveHighlightColor(color);
+  sendToActiveTab({ type: "SET_COLORS", highlightColor: color });
+});
+
+tooltipBgInput.addEventListener("input", async () => {
+  const color = tooltipBgInput.value;
+  await storageRepo.saveTooltipBgColor(color);
+  sendToActiveTab({ type: "SET_COLORS", tooltipBgColor: color });
+});
+
+viewVocabBtn.addEventListener("click", () => {
+  chrome.tabs.create({
+    url: chrome.runtime.getURL("src/presentation/vocab/vocab.html"),
+  });
+});
+
+// ── Messaging helpers ─────────────────────────────────────────────────────────
+
+async function sendToActiveTab(message) {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id) {
+    chrome.tabs.sendMessage(tab.id, message).catch(() => {
+      // Content script not injected on this page (e.g. chrome:// pages) — ignore.
+    });
+  }
+}
+
+// ── UI helpers (pure DOM, zero business logic) ────────────────────────────────
+
+function readInputs() {
+  return {
+    token:      tokenInput.value.trim(),
+    databaseId: databaseIdInput.value.trim(),
+  };
+}
+
+/**
+ * Show an inline validation error and return false when inputs are empty.
+ */
+function assertInputsFilled(token, databaseId) {
+  if (!token || !databaseId) {
+    showStatus("請填寫 Token 與 Database ID。", "error");
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Disable / enable both action buttons simultaneously.
+ * Prevents double-submit while an async operation is in flight.
+ */
+function setBusy(isBusy) {
+  testBtn.disabled = isBusy;
+  syncBtn.disabled = isBusy;
+}
+
+const STATUS_STYLES = {
+  success: "bg-green-50 text-green-700",
+  error:   "bg-red-50   text-red-700",
+  loading: "bg-yellow-50 text-yellow-700",
+};
+
+function showStatus(message, type) {
+  statusEl.textContent = message;
+  statusEl.className   = `text-xs px-3 py-2 rounded-md ${STATUS_STYLES[type] ?? STATUS_STYLES.loading}`;
+}
+
+/**
+ * Convert an ISO-8601 timestamp to "YYYY-MM-DD HH:MM:SS" in local time.
+ * Matches the display format specified in PROJECT_SPEC §五-1.
+ */
+function formatTimestamp(iso) {
+  const d   = new Date(iso);
+  const pad = (n) => String(n).padStart(2, "0");
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  );
+}

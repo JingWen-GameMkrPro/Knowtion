@@ -1,0 +1,37 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // ── 情境 1：Debug content.js（網頁裡的高亮邏輯）─────────────────────
+      // VSCode 啟動 Chrome，自動載入插件，開啟測試頁。
+      // 在 content.js 任意行設中斷點後按 F5，即可在 VSCode 裡 Step Over / Into。
+      // userDataDir 使用獨立 Profile，不影響日常 Chrome 設定。
+      "name": "🔍 Debug: Content Script（網頁）",
+      "type": "chrome",
+      "request": "launch",
+      "runtimeArgs": [
+        "--load-extension=${workspaceFolder}"
+      ],
+      "url": "https://www3.nhk.or.jp/news/",
+      "webRoot": "${workspaceFolder}",
+      "userDataDir": "${workspaceFolder}/.chrome-debug-profile",
+      "sourceMaps": true
+    },
+    {
+      // ── 情境 2：Attach 到已執行的 Chrome（通用）─────────────────────────
+      // 先從 PowerShell 手動啟動 Chrome：
+      //   & "C:\Program Files\Google\Chrome\Application\chrome.exe" `
+      //       --remote-debugging-port=9222 `
+      //       --load-extension="此目錄絕對路徑"
+      // 再按 F5 執行此設定 Attach。
+      // urlFilter 限制只 attach 到 http/https 頁面（避免 attach 到 devtools 本身）。
+      "name": "🔗 Attach: Running Chrome (port 9222)",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9222,
+      "webRoot": "${workspaceFolder}",
+      "sourceMaps": true,
+      "urlFilter": "http*"
+    }
+  ]
+}

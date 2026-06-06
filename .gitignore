@@ -1,0 +1,4 @@
+node_modules/
+.chrome-debug-profile/
+dist/
+src/presentation/popup/popup.css

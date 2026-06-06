@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Notion Japanese Vocab Highlighter",
+  "version": "1.0.0",
+  "description": "Highlights Japanese vocabulary from your Notion database while browsing, with inline tooltip notes.",
+
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["https://api.notion.com/*"],
+
+  "background": {
+    "service_worker": "src/presentation/background/background.js"
+  },
+
+  "action": {
+    "default_popup": "src/presentation/popup/popup.html"
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["dist/content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

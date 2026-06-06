@@ -1,0 +1,23 @@
+{
+  "name": "notion-japanese-vocab-highlighter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testPathPattern=tests",
+    "build:css": "tailwindcss -i src/styles/popup.css -o src/presentation/popup/popup.css --minify",
+    "build:content": "esbuild src/presentation/content/content.js --bundle --platform=browser --format=iife --outfile=dist/content.js",
+    "build": "npm run build:css && npm run build:content",
+    "watch:css": "tailwindcss -i src/styles/popup.css -o src/presentation/popup/popup.css --watch",
+    "watch:content": "esbuild src/presentation/content/content.js --bundle --platform=browser --format=iife --outfile=dist/content.js --watch"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "jest": "^29.7.0",
+    "tailwindcss": "^3.4.19"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "transform": {}
+  }
+}

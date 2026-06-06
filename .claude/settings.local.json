@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(New-Item -ItemType Directory -Force -Path \"c:\\\\Users\\\\User\\\\Desktop\\\\Projects\\\\JapaneseLearning\\\\src\\\\presentation\\\\vocab\")",
+      "Bash(npm run *)"
+    ]
+  }
+}

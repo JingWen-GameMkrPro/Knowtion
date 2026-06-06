@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>詞彙表 — Notion 日文詞彙高亮</title>
+  <!--
+    popup.css is the shared compiled Tailwind output.
+    Rebuild with: npm run build:css
+  -->
+  <link rel="stylesheet" href="../popup/popup.css" />
+</head>
+<body class="bg-gray-50 min-h-screen font-sans text-gray-800 antialiased">
+
+  <div class="max-w-2xl mx-auto px-5 py-8">
+
+    <!-- ── Header ──────────────────────────────────────────────────────── -->
+    <div class="mb-6">
+      <h1 class="text-lg font-bold text-gray-900 mb-1">📚 詞彙表</h1>
+      <p id="metaInfo" class="text-xs text-gray-400">載入中…</p>
+    </div>
+
+    <!-- ── Search bar ───────────────────────────────────────────────────── -->
+    <div class="relative mb-5">
+      <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none
+                   text-sm select-none">🔍</span>
+      <input id="searchInput" type="search"
+        placeholder="搜尋單字或筆記…"
+        autocomplete="off" spellcheck="false"
+        class="w-full pl-8 pr-4 py-2 text-sm bg-white border border-gray-200 rounded-lg
+               shadow-sm placeholder:text-gray-300
+               focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-transparent
+               transition-shadow" />
+      <span id="resultCount"
+        class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-gray-400 select-none">
+      </span>
+    </div>
+
+    <!-- ── Empty / not-synced state ─────────────────────────────────────── -->
+    <div id="emptyState" class="hidden text-center py-16">
+      <p class="text-4xl mb-3">🗂️</p>
+      <p class="text-sm text-gray-500" id="emptyMsg">找不到符合的單字</p>
+    </div>
+
+    <!-- ── Vocab list ────────────────────────────────────────────────────── -->
+    <ul id="vocabList" class="space-y-2" role="list"></ul>
+
+  </div>
+
+  <script src="vocab.js" type="module"></script>
+</body>
+</html>

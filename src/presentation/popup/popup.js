@@ -204,14 +204,14 @@ function setBusy(isBusy) {
 }
 
 const STATUS_STYLES = {
-  success: "bg-green-50 text-green-700",
-  error:   "bg-red-50   text-red-700",
-  loading: "bg-yellow-50 text-yellow-700",
+  success: "bg-emerald-400/10 text-emerald-300 border border-emerald-400/20",
+  error:   "bg-rose-400/10    text-rose-300    border border-rose-400/20",
+  loading: "bg-sky-400/10     text-sky-300     border border-sky-400/20",
 };
 
 function showStatus(message, type) {
   statusEl.textContent = message;
-  statusEl.className   = `text-xs px-3 py-2 rounded-md ${STATUS_STYLES[type] ?? STATUS_STYLES.loading}`;
+  statusEl.className   = `text-xs px-3 py-2 rounded-md backdrop-blur-sm ${STATUS_STYLES[type] ?? STATUS_STYLES.loading}`;
 }
 
 /**

@@ -45,8 +45,9 @@ export class NotionRepositoryImpl {
     const merged = Object.create(null);
 
     for (const page of pages) {
+      const pageTitle = extractPageTitle(page);
       const blocks = await this._dataSource.fetchAllBlockChildren(token, page.id);
-      const { vocabMap } = this._parseUseCase.execute(blocks, { vocabTypes, sourceTypes });
+      const { vocabMap } = this._parseUseCase.execute(blocks, { vocabTypes, sourceTypes, pageTitle });
       mergeVocabInto(merged, vocabMap);
     }
 
@@ -56,6 +57,24 @@ export class NotionRepositoryImpl {
 }
 
 // ── module-private helpers ────────────────────────────────────────────────────
+
+/**
+ * Read the database page's title property (the property with type "title").
+ * Returns null when the page has no title property or it is empty.
+ *
+ * @param {object} page  Raw Notion page object
+ * @returns {string|null}
+ */
+function extractPageTitle(page) {
+  const properties = page.properties ?? {};
+  for (const prop of Object.values(properties)) {
+    if (prop.type === "title") {
+      const text = (prop.title ?? []).map((t) => t.plain_text ?? "").join("");
+      return text || null;
+    }
+  }
+  return null;
+}
 
 /**
  * Merge source vocab entries into target in-place.

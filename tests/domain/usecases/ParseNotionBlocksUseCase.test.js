@@ -283,4 +283,28 @@ describe("ParseNotionBlocksUseCase", () => {
       expect(vocabMap["執拗"][0].example).toBeNull();
     });
   });
+
+  // ── page title source label ────────────────────────────────────────────
+  describe("page title source label", () => {
+    test("appends the page title as a trailing gray run when provided", () => {
+      const blocks = [
+        paragraph("彼女は執拗に追いかけた。"),
+        bullet("執拗：頑固。"),
+      ];
+      const { vocabMap } = useCase.execute(blocks, { pageTitle: "小説ノート" });
+      const example = vocabMap["執拗"][0].example;
+
+      expect(runsText(example)).toBe("彼女は執拗に追いかけた。 （小説ノート）");
+      expect(example[example.length - 1].color).toBe("gray");
+    });
+
+    test("does not append a label when pageTitle is omitted", () => {
+      const blocks = [
+        paragraph("彼女は執拗に追いかけた。"),
+        bullet("執拗：頑固。"),
+      ];
+      const { vocabMap } = useCase.execute(blocks);
+      expect(runsText(vocabMap["執拗"][0].example)).toBe("彼女は執拗に追いかけた。");
+    });
+  });
 });

@@ -22,11 +22,14 @@ import { Vocab } from "../entities/Vocab.js";
  *   • Any other block type resets the example context.
  *   • A type may appear in both lists.
  *
+ * When `pageTitle` is supplied, it is appended as a trailing gray run on the
+ * example text so the source Notion page is visible alongside the sentence.
+ *
  * @param {object[]} rawBlocks
- * @param {{ vocabTypes?: string[], sourceTypes?: string[] }} [options]
+ * @param {{ vocabTypes?: string[], sourceTypes?: string[], pageTitle?: string|null }} [options]
  */
 export class ParseNotionBlocksUseCase {
-  execute(rawBlocks, { vocabTypes, sourceTypes } = {}) {
+  execute(rawBlocks, { vocabTypes, sourceTypes, pageTitle } = {}) {
     const _vocabTypes  = vocabTypes  ?? APP_CONFIG.notionBlockTypes.types;
     const _sourceTypes = sourceTypes ?? APP_CONFIG.notionBlockSourceTypes.types;
     const _delimiters  = APP_CONFIG.parser.delimiters;
@@ -57,7 +60,7 @@ export class ParseNotionBlocksUseCase {
 
       // Source block without delimiter → becomes example context for what follows
       if (isSource && !hasDelimiter) {
-        currentExample = sliceRichText(richText, 0);
+        currentExample = appendSourceLabel(sliceRichText(richText, 0), pageTitle);
         continue;
       }
 
@@ -139,6 +142,26 @@ function sliceRichText(richTextArray, startOffset) {
     pos = spanEnd;
   }
   return runs;
+}
+
+/**
+ * Append the source page title as a trailing run so it renders inline with
+ * the example sentence (e.g. "彼は…した。 （小説ノート）").
+ *
+ * @param {RichTextRun[]} runs
+ * @param {string|null|undefined} pageTitle
+ * @returns {RichTextRun[]}
+ */
+function appendSourceLabel(runs, pageTitle) {
+  if (!pageTitle) return runs;
+  return [
+    ...runs,
+    {
+      text: ` （${pageTitle}）`,
+      bold: false, italic: false, underline: false, strikethrough: false,
+      code: false, color: "gray",
+    },
+  ];
 }
 
 function toRecord(vocabMap) {

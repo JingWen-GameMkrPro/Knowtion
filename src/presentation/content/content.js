@@ -23,15 +23,16 @@ import { NOTION_COLORS, renderNote, buildRunNode } from "../shared/richTextRende
 
 const storageRepo = new StorageRepositoryImpl();
 const matchUseCase = new MatchTextUseCase();
+const pendingRoots = new Set();
 
 // ── Runtime state ─────────────────────────────────────────────────────────────
 
 /** @type {Record<string, VocabEntry[]>|null} */
 let vocabMap = null;
-let highlightActive         = true;
-let exampleSentenceEnabled  = APP_CONFIG.styles.exampleSentenceEnabled;
-let highlightColor          = APP_CONFIG.styles.highlightColor;
-let tooltipBgColor          = APP_CONFIG.styles.tooltipBgColor;
+let highlightActive = true;
+let exampleSentenceEnabled = APP_CONFIG.styles.exampleSentenceEnabled;
+let highlightColor = APP_CONFIG.styles.highlightColor;
+let tooltipBgColor = APP_CONFIG.styles.tooltipBgColor;
 
 /** Shared tooltip element, injected once into document.body. */
 let tooltip = null;
@@ -235,7 +236,8 @@ function renderTooltip(span) {
   // Key heading
   const heading = document.createElement("div");
   heading.textContent = key;
-  heading.style.cssText = "font-size:15px;font-weight:bold;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(128,128,128,0.2);";
+  heading.style.cssText =
+    "font-size:15px;font-weight:bold;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(128,128,128,0.2);";
   wrapper.appendChild(heading);
 
   values.forEach((entry, index) => {
@@ -250,9 +252,7 @@ function renderTooltip(span) {
 
     if (exampleSentenceEnabled && entry.example?.length) {
       const exDiv = document.createElement("div");
-      exDiv.style.cssText =
-        "margin-top:4px;" +
-        "font-size:12px;opacity:0.7;font-style:italic;";
+      exDiv.style.cssText = "margin-top:4px;" + "font-size:12px;opacity:0.7;font-style:italic;";
       renderNote(exDiv, entry.example);
       wrapper.appendChild(exDiv);
     }
@@ -301,19 +301,49 @@ function observeMutations() {
   const observer = new MutationObserver((mutations) => {
     if (!highlightActive) return;
 
-    clearTimeout(mutationTimer);
-    mutationTimer = setTimeout(() => {
-      const addedRoots = new Set();
-      for (const { addedNodes } of mutations) {
-        for (const node of addedNodes) {
-          if (node.nodeType === Node.ELEMENT_NODE) addedRoots.add(node);
+    // 關鍵修改 2：一有變動，立刻把節點丟進籃子（不被 setTimeout 延遲）
+    for (const mutation of mutations) {
+      if (mutation.type === "childList") {
+        for (const node of mutation.addedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            pendingRoots.add(node);
+          } else if (node.nodeType === Node.TEXT_NODE && node.parentElement) {
+            // 抓取被框架直接插入的「純文字」
+            pendingRoots.add(node.parentElement);
+          }
+        }
+      } else if (mutation.type === "characterData") {
+        // 抓取被框架直接替換內容的「現有文字」
+        if (mutation.target.parentElement) {
+          pendingRoots.add(mutation.target.parentElement);
         }
       }
-      for (const root of addedRoots) walkAndHighlight(root);
+    }
+
+    // 關鍵修改 3：只有「執行掃描」這個動作被延遲（Debounce）
+    clearTimeout(mutationTimer);
+    mutationTimer = setTimeout(() => {
+      if (pendingRoots.size === 0) return;
+
+      // 把籃子裡的節點複製出來處理，並清空籃子迎接下一波
+      const rootsToProcess = new Set(pendingRoots);
+      pendingRoots.clear();
+
+      for (const root of rootsToProcess) {
+        // 確保節點還活在畫面上才進行掃描
+        if (document.body.contains(root)) {
+          walkAndHighlight(root);
+        }
+      }
     }, APP_CONFIG.performance.debounceDelayMs);
   });
 
-  observer.observe(document.body, { childList: true, subtree: true });
+  // 關鍵修改 4：設定中加入 characterData: true
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
 }
 
 // ── Message listener (popup → content) ───────────────────────────────────────

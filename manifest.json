@@ -8,7 +8,8 @@
   "host_permissions": ["https://api.notion.com/*"],
 
   "background": {
-    "service_worker": "src/presentation/background/background.js"
+    "service_worker": "src/presentation/background/background.js",
+    "type": "module"
   },
 
   "action": {

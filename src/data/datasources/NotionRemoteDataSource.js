@@ -151,4 +151,60 @@ export class NotionRemoteDataSource {
 
     return blocks;
   }
+
+  /**
+   * Append block children to a specific page or block.
+   * PATCH /v1/blocks/{pageId}/children
+   *
+   * @param {string} token
+   * @param {string} pageId
+   * @param {object[]} children
+   * @param {string|null} after - Optional block ID to append after
+   * @returns {Promise<object>}
+   */
+  async appendBlockChildren(token, pageId, children, after = null) {
+    const body = { children };
+    if (after) body.after = after;
+
+    const response = await fetch(
+      `${NOTION_API_BASE}/blocks/${pageId}/children`,
+      {
+        method: "PATCH",
+        headers: this._buildHeaders(token),
+        body: JSON.stringify(body),
+      }
+    );
+
+    if (!response.ok) await this._throwApiError(response);
+    return response.json();
+  }
+
+  /**
+   * Create a new page in a database.
+   * POST /v1/pages
+   *
+   * @param {string} token
+   * @param {string} databaseId
+   * @param {string} pageName
+   * @param {object[]} children
+   * @returns {Promise<object>}
+   */
+  async createPage(token, databaseId, pageName, children) {
+    const response = await fetch(`${NOTION_API_BASE}/pages`, {
+      method: "POST",
+      headers: this._buildHeaders(token),
+      body: JSON.stringify({
+        parent: { database_id: databaseId },
+        properties: {
+          title: {
+            title: [{ text: { content: pageName } }]
+          }
+        },
+        children
+      }),
+    });
+
+    if (!response.ok) await this._throwApiError(response);
+    return response.json();
+  }
 }

@@ -22,6 +22,8 @@ const STORAGE_KEYS = Object.freeze({
   EXAMPLE_SENTENCE_ENABLED: "exampleSentenceEnabled",
   NOTION_BLOCK_TYPES:       "notionBlockTypes",
   NOTION_SOURCE_TYPES:      "notionSourceTypes",
+  PAGES_CACHE:              "pagesCache",
+  LAST_SELECTED_PAGE_ID:    "lastSelectedPageId",
 });
 
 // ---------- low-level chrome.storage helpers ----------
@@ -94,6 +96,23 @@ export class StorageRepositoryImpl {
   async getVocabCache() {
     const result = await chromeGet([STORAGE_KEYS.VOCAB_CACHE]);
     return result[STORAGE_KEYS.VOCAB_CACHE] ?? null;
+  }
+
+  /**
+   * Cache the list of Notion pages.
+   * @param {Array<{id: string, title: string}>} pages
+   */
+  async savePagesCache(pages) {
+    await chromeSet({ [STORAGE_KEYS.PAGES_CACHE]: pages });
+  }
+
+  /**
+   * Retrieve the cached list of Notion pages.
+   * @returns {Promise<Array<{id: string, title: string}>|null>}
+   */
+  async getPagesCache() {
+    const result = await chromeGet([STORAGE_KEYS.PAGES_CACHE]);
+    return result[STORAGE_KEYS.PAGES_CACHE] ?? null;
   }
 
   /**
@@ -202,5 +221,22 @@ export class StorageRepositoryImpl {
         }
       });
     });
+  }
+
+  /**
+   * Save the last selected page ID for the selection popup.
+   * @param {string} pageId
+   */
+  async saveLastSelectedPageId(pageId) {
+    await chromeSet({ [STORAGE_KEYS.LAST_SELECTED_PAGE_ID]: pageId });
+  }
+
+  /**
+   * Retrieve the last selected page ID.
+   * @returns {Promise<string|null>}
+   */
+  async getLastSelectedPageId() {
+    const result = await chromeGet([STORAGE_KEYS.LAST_SELECTED_PAGE_ID]);
+    return result[STORAGE_KEYS.LAST_SELECTED_PAGE_ID] ?? null;
   }
 }

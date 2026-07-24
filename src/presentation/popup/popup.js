@@ -110,6 +110,7 @@ syncBtn.addEventListener("click", async () => {
     const { syncedAt } = await syncUseCase.execute(token, databaseId);
     lastSyncEl.textContent = formatTimestamp(syncedAt);
     showStatus("同步成功！", "success");
+    sendToActiveTab({ type: "SYNC_COMPLETED" });
   } catch (err) {
     showStatus(`同步失敗：${err.message}`, "error");
   } finally {

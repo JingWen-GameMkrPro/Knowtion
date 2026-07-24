@@ -58,6 +58,7 @@ const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "
   if (!vocabMap || Object.keys(vocabMap).length === 0) return;
 
   injectTooltip();
+  injectSelectionPopup();
 
   if (highlightActive) {
     walkAndHighlight(document.body);
@@ -381,4 +382,244 @@ chrome.runtime.onMessage.addListener((message) => {
       }
     }
   }
+
+  if (message.type === "SYNC_COMPLETED") {
+    // Reload vocab map and re-highlight
+    storageRepo.getVocabCache().then((newVocabMap) => {
+      vocabMap = newVocabMap;
+      if (highlightActive && vocabMap && Object.keys(vocabMap).length > 0) {
+        removeAllHighlights();
+        walkAndHighlight(document.body);
+      }
+    });
+    return;
+  }
 });
+
+// ── Selection & Saving ────────────────────────────────────────────────────────
+
+let selectionPopup = null;
+let currentSelectionData = null;
+
+function injectSelectionPopup() {
+  selectionPopup = document.createElement("div");
+  selectionPopup.className = "notion-selection-popup";
+  Object.assign(selectionPopup.style, {
+    position: "absolute",
+    zIndex: "999999",
+    display: "none",
+    background: "#ffffff",
+    border: "1px solid #e5e7eb",
+    borderRadius: "8px",
+    boxShadow: "0 10px 25px rgba(0,0,0,0.2)",
+    padding: "16px",
+    width: "300px",
+    fontFamily: "sans-serif",
+    color: "#374151"
+  });
+
+  selectionPopup.innerHTML = `
+    <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px;" id="nsp-key"></div>
+    <div style="font-size: 12px; color: #6b7280; margin-bottom: 12px; max-height: 60px; overflow-y: auto;" id="nsp-example"></div>
+    <input type="text" id="nsp-value" placeholder="輸入筆記..." style="width: 100%; padding: 8px; margin-bottom: 12px; border: 1px solid #d1d5db; border-radius: 4px; box-sizing: border-box; font-size: 13px;">
+    <select id="nsp-page" style="width: 100%; padding: 8px; margin-bottom: 12px; border: 1px solid #d1d5db; border-radius: 4px; box-sizing: border-box; font-size: 13px;">
+      <option value="">載入中...</option>
+    </select>
+    <input type="text" id="nsp-new-page" placeholder="新頁面名稱..." style="display: none; width: 100%; padding: 8px; margin-bottom: 12px; border: 1px solid #d1d5db; border-radius: 4px; box-sizing: border-box; font-size: 13px;">
+    <div style="display: flex; justify-content: flex-end; gap: 8px;">
+      <button id="nsp-cancel" style="padding: 6px 12px; background: #f3f4f6; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">取消</button>
+      <button id="nsp-save" style="padding: 6px 12px; background: #3b82f6; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">儲存</button>
+    </div>
+  `;
+
+  document.body.appendChild(selectionPopup);
+
+  document.getElementById("nsp-page").addEventListener("change", (e) => {
+    const newPageInput = document.getElementById("nsp-new-page");
+    if (e.target.value === "__NEW__") {
+      newPageInput.style.display = "block";
+      newPageInput.focus();
+    } else {
+      newPageInput.style.display = "none";
+    }
+  });
+
+  document.getElementById("nsp-cancel").addEventListener("click", () => {
+    closeSelectionPopup();
+  });
+
+  document.getElementById("nsp-save").addEventListener("click", async () => {
+    const value = document.getElementById("nsp-value").value.trim();
+    let pageId = document.getElementById("nsp-page").value;
+    let newPageName = "";
+
+    if (pageId === "__NEW__") {
+      newPageName = document.getElementById("nsp-new-page").value.trim();
+      pageId = null;
+      if (!newPageName) {
+        alert("請輸入新頁面名稱");
+        return;
+      }
+    } else if (!pageId) {
+      alert("請選擇頁面");
+      return;
+    }
+
+    if (!value) {
+      alert("請輸入筆記");
+      return;
+    }
+
+    const btn = document.getElementById("nsp-save");
+    btn.disabled = true;
+    btn.textContent = "儲存中...";
+
+    try {
+      const resp = await chrome.runtime.sendMessage({
+        type: "SAVE_VOCAB",
+        pageId,
+        key: currentSelectionData.key,
+        value,
+        example: currentSelectionData.example,
+        newPageName
+      });
+
+      if (resp && resp.success) {
+        if (!vocabMap) vocabMap = {};
+        if (!vocabMap[currentSelectionData.key]) vocabMap[currentSelectionData.key] = [];
+        vocabMap[currentSelectionData.key].push({
+          note: [{ type: "text", plain_text: value }],
+          example: [{ type: "text", plain_text: currentSelectionData.example }]
+        });
+        
+        if (highlightActive) {
+          walkAndHighlight(document.body);
+        }
+        
+        closeSelectionPopup();
+      } else {
+        alert("儲存失敗: " + (resp?.error || "未知錯誤"));
+      }
+    } catch (err) {
+      alert("儲存失敗: " + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "儲存";
+    }
+  });
+
+  selectionPopup.addEventListener("mousedown", e => e.stopPropagation());
+}
+
+document.addEventListener("mouseup", (e) => {
+  if (selectionPopup && selectionPopup.contains(e.target)) return;
+
+  setTimeout(() => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
+      closeSelectionPopup();
+      return;
+    }
+
+    const text = sel.toString().trim();
+    if (text.length === 0 || text.length > 50) return;
+
+    const example = getSentenceFromSelection(sel);
+    if (!example) return;
+
+    const range = sel.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    
+    showSelectionPopup(text, example, rect);
+  }, 10);
+});
+
+document.addEventListener("mousedown", (e) => {
+  if (selectionPopup && !selectionPopup.contains(e.target)) {
+    closeSelectionPopup();
+  }
+});
+
+function getSentenceFromSelection(sel) {
+  let node = sel.anchorNode;
+  if (!node) return "";
+  
+  let block = node;
+  while (block && block.nodeType !== Node.ELEMENT_NODE) {
+    block = block.parentNode;
+  }
+  
+  const inlineTags = new Set(["SPAN", "A", "STRONG", "EM", "B", "I", "U", "MARK"]);
+  while (block && block !== document.body && inlineTags.has(block.tagName)) {
+    block = block.parentNode;
+  }
+  
+  if (block) {
+    let text = block.textContent.replace(/\s+/g, ' ').trim();
+    const selText = sel.toString().trim();
+    const sentences = text.match(/[^。！？.!?]+[。！？.!?]*/g);
+    if (sentences) {
+      for (const s of sentences) {
+        if (s.includes(selText)) return s.trim();
+      }
+    }
+    return text;
+  }
+  return "";
+}
+
+function showSelectionPopup(key, example, rect) {
+  if (!selectionPopup) return;
+
+  currentSelectionData = { key, example };
+
+  document.getElementById("nsp-key").textContent = key;
+  document.getElementById("nsp-example").textContent = example;
+  document.getElementById("nsp-value").value = "";
+  
+  const pageSelect = document.getElementById("nsp-page");
+  pageSelect.innerHTML = '<option value="">載入中...</option>';
+  const newPageInput = document.getElementById("nsp-new-page");
+  newPageInput.style.display = "none";
+  newPageInput.value = "";
+  
+  chrome.runtime.sendMessage({ type: "GET_PAGES" }, (resp) => {
+    if (resp && resp.success && resp.pages) {
+      pageSelect.innerHTML = '<option value="">請選擇頁面...</option>';
+      
+      const newPageOpt = document.createElement("option");
+      newPageOpt.value = "__NEW__";
+      newPageOpt.textContent = "--- ✨ 建立新頁面 ---";
+      newPageOpt.style.fontWeight = "bold";
+      pageSelect.appendChild(newPageOpt);
+
+      resp.pages.forEach(p => {
+        const opt = document.createElement("option");
+        opt.value = p.id;
+        opt.textContent = p.title;
+        pageSelect.appendChild(opt);
+      });
+
+      if (resp.lastSelectedPageId) {
+        pageSelect.value = resp.lastSelectedPageId;
+      }
+    } else {
+      pageSelect.innerHTML = '<option value="">無法載入頁面 (請先在 Popup 同步)</option>';
+    }
+  });
+
+  selectionPopup.style.display = "block";
+  
+  let top = rect.bottom + window.scrollY + 8;
+  let left = rect.left + window.scrollX;
+  
+  selectionPopup.style.top = `${top}px`;
+  selectionPopup.style.left = `${left}px`;
+}
+
+function closeSelectionPopup() {
+  if (selectionPopup) {
+    selectionPopup.style.display = "none";
+    window.getSelection().removeAllRanges();
+  }
+}

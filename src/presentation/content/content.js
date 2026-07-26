@@ -323,20 +323,7 @@ function observeMutations() {
 
     // 關鍵修改 3：只有「執行掃描」這個動作被延遲（Debounce）
     clearTimeout(mutationTimer);
-    mutationTimer = setTimeout(() => {
-      if (pendingRoots.size === 0) return;
-
-      // 把籃子裡的節點複製出來處理，並清空籃子迎接下一波
-      const rootsToProcess = new Set(pendingRoots);
-      pendingRoots.clear();
-
-      for (const root of rootsToProcess) {
-        // 確保節點還活在畫面上才進行掃描
-        if (document.body.contains(root)) {
-          walkAndHighlight(root);
-        }
-      }
-    }, APP_CONFIG.performance.debounceDelayMs);
+    mutationTimer = setTimeout(processPendingRoots, APP_CONFIG.performance.debounceDelayMs);
   });
 
   // 關鍵修改 4：設定中加入 characterData: true
@@ -345,6 +332,52 @@ function observeMutations() {
     subtree: true,
     characterData: true,
   });
+}
+
+function processPendingRoots() {
+  if (pendingRoots.size === 0) return;
+
+  // Check if the user is currently typing in an input/textarea/contentEditable
+  // If so, modifying the DOM (especially text nodes managed by React/Vue) can steal focus.
+  const active = document.activeElement;
+  const isTyping = active && (
+    active.tagName === "INPUT" ||
+    active.tagName === "TEXTAREA" ||
+    active.isContentEditable
+  );
+
+  if (isTyping) {
+    // Clean up detached nodes to prevent memory leaks during long typing sessions
+    for (const root of pendingRoots) {
+      if (!document.body.contains(root)) {
+        pendingRoots.delete(root);
+      }
+    }
+    
+    if (pendingRoots.size === 0) return;
+
+    // Attach a one-time blur listener to resume highlighting once the user is done typing
+    if (!active.dataset.highlightBlurBound) {
+      active.dataset.highlightBlurBound = "true";
+      active.addEventListener("blur", () => {
+        delete active.dataset.highlightBlurBound;
+        clearTimeout(mutationTimer);
+        mutationTimer = setTimeout(processPendingRoots, 100);
+      }, { once: true });
+    }
+    return;
+  }
+
+  // 把籃子裡的節點複製出來處理，並清空籃子迎接下一波
+  const rootsToProcess = new Set(pendingRoots);
+  pendingRoots.clear();
+
+  for (const root of rootsToProcess) {
+    // 確保節點還活在畫面上才進行掃描
+    if (document.body.contains(root)) {
+      walkAndHighlight(root);
+    }
+  }
 }
 
 // ── Message listener (popup → content) ───────────────────────────────────────
@@ -609,7 +642,7 @@ function showSelectionPopup(key, example, rect) {
 }
 
 function closeSelectionPopup() {
-  if (selectionPopup) {
+  if (selectionPopup && selectionPopup.style.display !== "none") {
     selectionPopup.style.display = "none";
     window.getSelection().removeAllRanges();
   }

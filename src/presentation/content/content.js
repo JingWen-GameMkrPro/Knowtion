@@ -408,27 +408,28 @@ function injectSelectionPopup() {
     position: "absolute",
     zIndex: "999999",
     display: "none",
-    background: "#ffffff",
-    border: "1px solid #e5e7eb",
-    borderRadius: "8px",
-    boxShadow: "0 10px 25px rgba(0,0,0,0.2)",
+    background: "linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.8))",
+    backdropFilter: "blur(16px)",
+    border: "1px solid rgba(255, 255, 255, 0.1)",
+    borderRadius: "12px",
+    boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
     padding: "16px",
     width: "300px",
     fontFamily: "sans-serif",
-    color: "#374151"
+    color: "#f1f5f9"
   });
 
   selectionPopup.innerHTML = `
     <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px;" id="nsp-key"></div>
-    <div style="font-size: 12px; color: #6b7280; margin-bottom: 12px; max-height: 60px; overflow-y: auto;" id="nsp-example"></div>
-    <input type="text" id="nsp-value" placeholder="輸入筆記..." style="width: 100%; padding: 8px; margin-bottom: 12px; border: 1px solid #d1d5db; border-radius: 4px; box-sizing: border-box; font-size: 13px;">
-    <select id="nsp-page" style="width: 100%; padding: 8px; margin-bottom: 12px; border: 1px solid #d1d5db; border-radius: 4px; box-sizing: border-box; font-size: 13px;">
+    <textarea id="nsp-example" placeholder="來源句子 (可修改)..." style="width: 100%; min-height: 40px; padding: 8px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; box-sizing: border-box; font-size: 12px; background: rgba(0,0,0,0.2); color: #cbd5e1; resize: vertical;"></textarea>
+    <input type="text" id="nsp-value" placeholder="輸入筆記..." style="width: 100%; padding: 8px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; box-sizing: border-box; font-size: 13px; background: rgba(255,255,255,0.05); color: #f8fafc;">
+    <select id="nsp-page" style="width: 100%; padding: 8px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; box-sizing: border-box; font-size: 13px; background: #1e293b; color: #f8fafc;">
       <option value="">載入中...</option>
     </select>
-    <input type="text" id="nsp-new-page" placeholder="新頁面名稱..." style="display: none; width: 100%; padding: 8px; margin-bottom: 12px; border: 1px solid #d1d5db; border-radius: 4px; box-sizing: border-box; font-size: 13px;">
+    <input type="text" id="nsp-new-page" placeholder="新頁面名稱..." style="display: none; width: 100%; padding: 8px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; box-sizing: border-box; font-size: 13px; background: rgba(255,255,255,0.05); color: #f8fafc;">
     <div style="display: flex; justify-content: flex-end; gap: 8px;">
-      <button id="nsp-cancel" style="padding: 6px 12px; background: #f3f4f6; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">取消</button>
-      <button id="nsp-save" style="padding: 6px 12px; background: #3b82f6; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">儲存</button>
+      <button id="nsp-cancel" style="padding: 6px 12px; background: rgba(255,255,255,0.1); color: #cbd5e1; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">取消</button>
+      <button id="nsp-save" style="padding: 6px 12px; background: #0ea5e9; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px;">儲存</button>
     </div>
   `;
 
@@ -475,27 +476,17 @@ function injectSelectionPopup() {
     btn.textContent = "儲存中...";
 
     try {
+      const editedExample = document.getElementById("nsp-example").value.trim();
       const resp = await chrome.runtime.sendMessage({
         type: "SAVE_VOCAB",
         pageId,
         key: currentSelectionData.key,
         value,
-        example: currentSelectionData.example,
+        example: editedExample,
         newPageName
       });
 
       if (resp && resp.success) {
-        if (!vocabMap) vocabMap = {};
-        if (!vocabMap[currentSelectionData.key]) vocabMap[currentSelectionData.key] = [];
-        vocabMap[currentSelectionData.key].push({
-          note: [{ type: "text", plain_text: value }],
-          example: [{ type: "text", plain_text: currentSelectionData.example }]
-        });
-        
-        if (highlightActive) {
-          walkAndHighlight(document.body);
-        }
-        
         closeSelectionPopup();
       } else {
         alert("儲存失敗: " + (resp?.error || "未知錯誤"));
@@ -574,7 +565,7 @@ function showSelectionPopup(key, example, rect) {
   currentSelectionData = { key, example };
 
   document.getElementById("nsp-key").textContent = key;
-  document.getElementById("nsp-example").textContent = example;
+  document.getElementById("nsp-example").value = example;
   document.getElementById("nsp-value").value = "";
   
   const pageSelect = document.getElementById("nsp-page");
@@ -589,7 +580,7 @@ function showSelectionPopup(key, example, rect) {
       
       const newPageOpt = document.createElement("option");
       newPageOpt.value = "__NEW__";
-      newPageOpt.textContent = "--- ✨ 建立新頁面 ---";
+      newPageOpt.textContent = "--- 建立新頁面 ---";
       newPageOpt.style.fontWeight = "bold";
       pageSelect.appendChild(newPageOpt);
 

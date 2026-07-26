@@ -29,8 +29,6 @@ const viewVocabBtn        = document.getElementById("viewVocabBtn");
 const highlightColorInput = document.getElementById("highlightColorInput");
 const tooltipBgInput      = document.getElementById("tooltipBgInput");
 const exampleToggle       = document.getElementById("exampleToggle");
-const vocabTypesInput     = document.getElementById("vocabTypesInput");
-const sourceTypesInput    = document.getElementById("sourceTypesInput");
 
 // ── Service instances (dependency composition root) ───────────────────────────
 
@@ -68,8 +66,16 @@ async function init() {
   highlightColorInput.value    = highlightColor;
   tooltipBgInput.value         = tooltipBgColor;
   exampleToggle.checked        = exampleEnabled;
-  vocabTypesInput.value        = vocabTypes.join(", ");
-  sourceTypesInput.value       = sourceTypes.join(", ");
+
+  vocabTypes.forEach(type => {
+    const cb = document.querySelector(`.vocab-type-cb[value="${type}"]`);
+    if (cb) cb.checked = true;
+  });
+
+  sourceTypes.forEach(type => {
+    const cb = document.querySelector(`.source-type-cb[value="${type}"]`);
+    if (cb) cb.checked = true;
+  });
 }
 
 // ── Event listeners ───────────────────────────────────────────────────────────
@@ -143,14 +149,18 @@ exampleToggle.addEventListener("change", async () => {
   sendToActiveTab({ type: "SET_EXAMPLE_SENTENCE", enabled });
 });
 
-vocabTypesInput.addEventListener("change", async () => {
-  const types = parseTypeList(vocabTypesInput.value);
-  await storageRepo.saveNotionBlockTypes(types);
+document.querySelectorAll(".vocab-type-cb").forEach(cb => {
+  cb.addEventListener("change", async () => {
+    const types = Array.from(document.querySelectorAll(".vocab-type-cb:checked")).map(el => el.value);
+    await storageRepo.saveNotionBlockTypes(types);
+  });
 });
 
-sourceTypesInput.addEventListener("change", async () => {
-  const types = parseTypeList(sourceTypesInput.value);
-  await storageRepo.saveNotionSourceTypes(types);
+document.querySelectorAll(".source-type-cb").forEach(cb => {
+  cb.addEventListener("change", async () => {
+    const types = Array.from(document.querySelectorAll(".source-type-cb:checked")).map(el => el.value);
+    await storageRepo.saveNotionSourceTypes(types);
+  });
 });
 
 viewVocabBtn.addEventListener("click", () => {
@@ -158,11 +168,6 @@ viewVocabBtn.addEventListener("click", () => {
     url: chrome.runtime.getURL("src/presentation/vocab/vocab.html"),
   });
 });
-
-/** Parse "bulleted_list_item, paragraph" → ["bulleted_list_item", "paragraph"] */
-function parseTypeList(raw) {
-  return raw.split(",").map((s) => s.trim()).filter(Boolean);
-}
 
 // ── Messaging helpers ─────────────────────────────────────────────────────────
 

@@ -9,13 +9,13 @@
   -->
     <link rel="stylesheet" href="popup.css" />
   </head>
-  <body class="w-[320px] bg-gradient-to-br from-[#05070d] via-[#0b1322] to-[#142540] p-2 font-sans select-none">
+  <body class="w-[320px] bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 p-2 font-sans select-none">
     <div
-      class="relative px-4 py-4 space-y-4 rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-2xl shadow-2xl shadow-black/50 text-slate-200"
+      class="relative px-4 py-4 space-y-4 rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl shadow-2xl shadow-black/50 text-slate-200"
     >
       <!-- ── Header ─────────────────────────────────────────────────── -->
       <div class="flex items-center justify-between">
-        <h1 class="text-sm font-bold tracking-tight text-slate-100">🇯🇵 Notion 日文詞彙高亮</h1>
+        <h1 class="text-sm font-bold tracking-tight text-slate-100">Notion 日文詞彙高亮</h1>
 
         <!-- Highlight toggle -->
         <label class="flex items-center gap-1.5 cursor-pointer">
@@ -116,25 +116,30 @@
           解析設定
           <span class="text-sky-400/80 font-normal">（更改後需重新同步）</span>
         </p>
+        
         <div>
-          <label for="vocabTypesInput" class="block text-[11px] text-slate-500 mb-1">詞彙 Block 類型</label>
-          <input id="vocabTypesInput" type="text"
-            placeholder="bulleted_list_item, numbered_list_item"
-            autocomplete="off" spellcheck="false"
-            class="w-full px-2.5 py-1.5 text-xs bg-white/5 border border-white/10 rounded-md
-                   text-slate-100 placeholder:text-slate-500
-                   focus:outline-none focus:ring-2 focus:ring-sky-400/60 focus:border-sky-400/40
-                   transition-shadow" />
+          <p class="text-[11px] text-slate-500 mb-1.5">詞彙 Block 類型</p>
+          <div id="vocabTypesContainer" class="grid grid-cols-2 gap-y-1.5 gap-x-2 text-xs text-slate-300">
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="paragraph" class="vocab-type-cb accent-sky-500" /><span>paragraph</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="bulleted_list_item" class="vocab-type-cb accent-sky-500" /><span>bulleted_list</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="numbered_list_item" class="vocab-type-cb accent-sky-500" /><span>numbered_list</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="heading_1" class="vocab-type-cb accent-sky-500" /><span>heading_1</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="heading_2" class="vocab-type-cb accent-sky-500" /><span>heading_2</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="heading_3" class="vocab-type-cb accent-sky-500" /><span>heading_3</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="quote" class="vocab-type-cb accent-sky-500" /><span>quote</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="callout" class="vocab-type-cb accent-sky-500" /><span>callout</span></label>
+          </div>
         </div>
-        <div>
-          <label for="sourceTypesInput" class="block text-[11px] text-slate-500 mb-1">例句來源 Block 類型</label>
-          <input id="sourceTypesInput" type="text"
-            placeholder="paragraph"
-            autocomplete="off" spellcheck="false"
-            class="w-full px-2.5 py-1.5 text-xs bg-white/5 border border-white/10 rounded-md
-                   text-slate-100 placeholder:text-slate-500
-                   focus:outline-none focus:ring-2 focus:ring-sky-400/60 focus:border-sky-400/40
-                   transition-shadow" />
+
+        <div class="pt-2">
+          <p class="text-[11px] text-slate-500 mb-1.5">例句來源 Block 類型</p>
+          <div id="sourceTypesContainer" class="grid grid-cols-2 gap-y-1.5 gap-x-2 text-xs text-slate-300">
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="paragraph" class="source-type-cb accent-sky-500" /><span>paragraph</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="bulleted_list_item" class="source-type-cb accent-sky-500" /><span>bulleted_list</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="numbered_list_item" class="source-type-cb accent-sky-500" /><span>numbered_list</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="quote" class="source-type-cb accent-sky-500" /><span>quote</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" value="callout" class="source-type-cb accent-sky-500" /><span>callout</span></label>
+          </div>
         </div>
       </div>
 

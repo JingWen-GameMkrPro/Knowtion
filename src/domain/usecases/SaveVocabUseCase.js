@@ -36,5 +36,20 @@ export class SaveVocabUseCase {
     const finalPageId = await this._notionRepo.addVocabBlock(token, pageId, key, value, example, delimiter, databaseId, newPageName);
     
     await this._storageRepo.saveLastSelectedPageId(finalPageId);
+
+    const vocabMap = await this._storageRepo.getVocabCache() || {};
+    if (!vocabMap[key]) vocabMap[key] = [];
+    
+    const noteRun = [{ type: "text", plain_text: value }];
+    const exampleRun = example ? [{ type: "text", plain_text: example }] : null;
+    
+    const noteStr = JSON.stringify(noteRun);
+    if (!vocabMap[key].some((e) => JSON.stringify(e.note) === noteStr)) {
+      vocabMap[key].push({
+        note: noteRun,
+        example: exampleRun
+      });
+      await this._storageRepo.saveVocabCache(vocabMap);
+    }
   }
 }

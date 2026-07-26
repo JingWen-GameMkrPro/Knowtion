@@ -28,6 +28,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     saveVocabUseCase.execute(pageId, key, value, example, newPageName)
       .then(() => {
         sendResponse({ success: true });
+        chrome.tabs.query({}, (tabs) => {
+          tabs.forEach(tab => {
+            chrome.tabs.sendMessage(tab.id, { type: "SYNC_COMPLETED" }).catch(() => {});
+          });
+        });
       })
       .catch(error => {
         sendResponse({ success: false, error: error.message });

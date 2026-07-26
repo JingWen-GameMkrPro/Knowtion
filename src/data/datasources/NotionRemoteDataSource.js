@@ -32,9 +32,15 @@ export class NotionRemoteDataSource {
    */
   async _throwApiError(response) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(
-      `Notion API ${response.status} ${response.statusText}: ${body.message ?? "(no message)"}`
-    );
+    let msg = body.message ?? "(no message)";
+    if (response.status === 429) {
+      msg = "Notion API 請求過多 (Rate limit exceeded)，請稍後再試";
+    } else if (response.status === 401) {
+      msg = "API Token 無效，請檢查設定";
+    } else if (response.status === 404) {
+      msg = "找不到 Database，請確認 Database ID 是否正確";
+    }
+    throw new Error(`Notion API ${response.status} ${response.statusText}: ${msg}`);
   }
 
   // ── single-page primitives ────────────────────────────────────────────────

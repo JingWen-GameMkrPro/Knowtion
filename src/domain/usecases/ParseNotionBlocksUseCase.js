@@ -14,11 +14,11 @@ import { Vocab } from "../entities/Vocab.js";
  *   RichTextRun = { text, bold, italic, underline, strikethrough, code, color }
  *
  * Block classification:
- *   • sourceType  (e.g. "paragraph") — when it has NO delimiter it sets the
- *                  example context for subsequent vocab blocks.
  *   • vocabType   (e.g. "bulleted_list_item") — when it HAS a delimiter it
  *                  is parsed as a vocab entry; the current example context is
  *                  attached to that specific entry.
+ *   • sourceType  (e.g. "paragraph") — if the block was not successfully parsed
+ *                  as a vocab entry, it sets the example context for subsequent vocab blocks.
  *   • Any other block type resets the example context.
  *   • A type may appear in both lists.
  *
@@ -35,6 +35,7 @@ export class ParseNotionBlocksUseCase {
     const _delimiters  = APP_CONFIG.parser.delimiters;
 
     const accumulator = new Map(); // Map<string, Vocab>
+    const unparsedBlocks = [];
 
     /** @type {RichTextRun[]|null} */
     let currentExample = null;
@@ -43,13 +44,13 @@ export class ParseNotionBlocksUseCase {
       const isSource = _sourceTypes.includes(block.type);
       const isVocab  = _vocabTypes.includes(block.type);
 
+      const richText  = block[block.type]?.rich_text;
+      const plainText = extractPlainText(richText);
+
       if (!isSource && !isVocab) {
         currentExample = null;
         continue;
       }
-
-      const richText  = block[block.type]?.rich_text;
-      const plainText = extractPlainText(richText);
 
       if (!plainText) {
         if (isSource) currentExample = null;
@@ -58,11 +59,7 @@ export class ParseNotionBlocksUseCase {
 
       const hasDelimiter = _delimiters.some((d) => plainText.includes(d));
 
-      // Source block without delimiter → becomes example context for what follows
-      if (isSource && !hasDelimiter) {
-        currentExample = appendSourceLabel(sliceRichText(richText, 0), pageTitle);
-        continue;
-      }
+      let parsedAsVocab = false;
 
       // Vocab block with delimiter → parse as entry, embed current example
       if (isVocab && hasDelimiter) {
@@ -74,12 +71,26 @@ export class ParseNotionBlocksUseCase {
           } else {
             accumulator.set(parsed.key, new Vocab(parsed.key, [entry]));
           }
+          parsedAsVocab = true;
         }
       }
+
+      // Source block → becomes example context for what follows.
+      // (If a block is in BOTH lists, parsing it successfully as vocab takes precedence)
+      if (isSource && !parsedAsVocab) {
+        currentExample = appendSourceLabel(sliceRichText(richText, 0), pageTitle);
+        continue;
+      }
+      
+      // If it reached here, it has plainText, wasn't a source, IS a vocab block, but failed to parse.
+      if (isVocab && !parsedAsVocab) {
+        unparsedBlocks.push({ text: plainText, pageTitle: pageTitle });
+      }
+
       // Stray non-matching blocks do NOT reset context
     }
 
-    return { vocabMap: toRecord(accumulator) };
+    return { vocabMap: toRecord(accumulator), unparsedBlocks };
   }
 }
 

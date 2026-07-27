@@ -40,8 +40,8 @@ export class SaveVocabUseCase {
     const vocabMap = await this._storageRepo.getVocabCache() || {};
     if (!vocabMap[key]) vocabMap[key] = [];
     
-    const noteRun = [{ type: "text", plain_text: value }];
-    const exampleRun = example ? [{ type: "text", plain_text: example }] : null;
+    const noteRun = [{ text: value, bold: false, italic: false, underline: false, strikethrough: false, code: false, color: "default" }];
+    const exampleRun = example ? [{ text: example, bold: false, italic: false, underline: false, strikethrough: false, code: false, color: "default" }] : null;
     
     const noteStr = JSON.stringify(noteRun);
     if (!vocabMap[key].some((e) => JSON.stringify(e.note) === noteStr)) {

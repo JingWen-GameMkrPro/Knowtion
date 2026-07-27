@@ -160,6 +160,27 @@
       </div>
     </div>
 
+    <!-- ── Unparsed Blocks Modal (Hidden by default) ──────────────── -->
+    <div id="unparsedModal" class="hidden absolute inset-0 z-50 p-2" style="background-color: rgba(15, 23, 42, 0.95); backdrop-filter: blur(4px); display: none; flex-direction: column; align-items: center; justify-content: center;">
+      <div style="width: 100%; max-height: 100%; display: flex; flex-direction: column; background-color: #1e293b; border: 1px solid rgba(255,255,255,0.1); border-radius: 0.75rem; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); overflow: hidden;">
+        
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); background-color: rgba(30, 41, 59, 0.8);">
+          <h2 style="font-size: 0.75rem; font-weight: 700; color: #fb7185; display: flex; align-items: center; gap: 6px; margin: 0;">
+            <svg style="width: 16px; height: 16px;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            無法解析的區塊 (<span id="unparsedCount">0</span>)
+          </h2>
+          <button id="closeUnparsedBtn" style="color: #94a3b8; background: none; border: none; cursor: pointer; padding: 0;">
+            <svg style="width: 16px; height: 16px;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+          </button>
+        </div>
+
+        <div id="unparsedList" style="padding: 12px; overflow-y: auto; font-size: 11px; flex: 1; display: flex; flex-direction: column;">
+          <!-- Content injected via JS -->
+        </div>
+        
+      </div>
+    </div>
+
     <script src="popup.js" type="module"></script>
   </body>
 </html>

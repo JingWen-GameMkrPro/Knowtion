@@ -510,14 +510,23 @@ function injectSelectionPopup() {
 
     try {
       const editedExample = document.getElementById("nsp-example").value.trim();
-      const resp = await chrome.runtime.sendMessage({
-        type: "SAVE_VOCAB",
-        pageId,
-        key: currentSelectionData.key,
-        value,
-        example: editedExample,
-        newPageName
-      });
+      let resp;
+      try {
+        resp = await chrome.runtime.sendMessage({
+          type: "SAVE_VOCAB",
+          pageId,
+          key: currentSelectionData.key,
+          value,
+          example: editedExample,
+          newPageName
+        });
+      } catch (sendErr) {
+        if (sendErr.message.includes("Extension context invalidated")) {
+          alert("擴充功能已更新，請重新整理此網頁！");
+          return;
+        }
+        throw sendErr;
+      }
 
       if (resp && resp.success) {
         closeSelectionPopup();
@@ -564,32 +573,88 @@ document.addEventListener("mousedown", (e) => {
   }
 });
 
-function getSentenceFromSelection(sel) {
-  let node = sel.anchorNode;
-  if (!node) return "";
-  
-  let block = node;
-  while (block && block.nodeType !== Node.ELEMENT_NODE) {
-    block = block.parentNode;
-  }
-  
-  const inlineTags = new Set(["SPAN", "A", "STRONG", "EM", "B", "I", "U", "MARK"]);
-  while (block && block !== document.body && inlineTags.has(block.tagName)) {
-    block = block.parentNode;
-  }
-  
-  if (block) {
-    let text = block.textContent.replace(/\s+/g, ' ').trim();
-    const selText = sel.toString().trim();
-    const sentences = text.match(/[^。！？.!?]+[。！？.!?]*/g);
-    if (sentences) {
-      for (const s of sentences) {
-        if (s.includes(selText)) return s.trim();
+function getTextOffset(container, targetNode, targetOffset) {
+  let currentOffset = 0;
+  let found = false;
+
+  function traverse(node) {
+    if (found) return;
+
+    if (node === targetNode) {
+      found = true;
+      if (node.nodeType === Node.TEXT_NODE) {
+        currentOffset += targetOffset;
+      } else {
+        for (let i = 0; i < targetOffset; i++) {
+          currentOffset += node.childNodes[i].textContent.length;
+        }
+      }
+      return;
+    }
+
+    if (node.nodeType === Node.TEXT_NODE) {
+      currentOffset += node.textContent.length;
+    } else {
+      for (const child of node.childNodes) {
+        traverse(child);
+        if (found) return;
       }
     }
-    return text;
   }
-  return "";
+
+  traverse(container);
+  return found ? currentOffset : -1;
+}
+
+function getSentenceFromSelection(sel) {
+  if (sel.rangeCount === 0) return "";
+  const range = sel.getRangeAt(0);
+  const normalizedSelText = sel.toString().replace(/\s+/g, ' ').trim();
+  if (!normalizedSelText) return "";
+  
+  let node = range.commonAncestorContainer;
+  while (node && node.nodeType !== Node.ELEMENT_NODE) {
+    node = node.parentNode;
+  }
+  
+  const inlineTags = new Set(["SPAN", "A", "STRONG", "EM", "B", "I", "U", "MARK", "CODE", "S"]);
+  while (node && node !== document.body && inlineTags.has(node.tagName.toUpperCase())) {
+    node = node.parentNode;
+  }
+  
+  if (!node) return normalizedSelText;
+  
+  const rawText = node.textContent;
+  const normalizedText = rawText.replace(/\s+/g, ' ').trim();
+  
+  if (!normalizedText.includes(normalizedSelText)) {
+    return normalizedSelText;
+  }
+  
+  const startOffset = getTextOffset(node, range.startContainer, range.startOffset);
+  
+  if (startOffset !== -1) {
+    const sentences = rawText.split(/(?<=[。！？!?\n]|\.\s)/);
+    let runningIndex = 0;
+    
+    for (const s of sentences) {
+      const sentenceLength = s.length;
+      if (startOffset >= runningIndex && startOffset < runningIndex + sentenceLength) {
+        const candidate = s.replace(/\s+/g, ' ').trim();
+        if (candidate.includes(normalizedSelText)) {
+          return candidate;
+        }
+        break; // Selection spans multiple sentences
+      }
+      runningIndex += sentenceLength;
+    }
+  }
+  
+  if (normalizedText.length > 300) {
+    return normalizedSelText;
+  }
+  
+  return normalizedText;
 }
 
 function showSelectionPopup(key, example, rect) {
@@ -607,35 +672,56 @@ function showSelectionPopup(key, example, rect) {
   newPageInput.style.display = "none";
   newPageInput.value = "";
   
-  chrome.runtime.sendMessage({ type: "GET_PAGES" }, (resp) => {
-    if (resp && resp.success && resp.pages) {
-      pageSelect.innerHTML = '<option value="">請選擇頁面...</option>';
-      
-      const newPageOpt = document.createElement("option");
-      newPageOpt.value = "__NEW__";
-      newPageOpt.textContent = "--- 建立新頁面 ---";
-      newPageOpt.style.fontWeight = "bold";
-      pageSelect.appendChild(newPageOpt);
+  try {
+    chrome.runtime.sendMessage({ type: "GET_PAGES" }, (resp) => {
+      if (resp && resp.success && resp.pages) {
+        pageSelect.innerHTML = '<option value="">請選擇頁面...</option>';
+        
+        const newPageOpt = document.createElement("option");
+        newPageOpt.value = "__NEW__";
+        newPageOpt.textContent = "--- 建立新頁面 ---";
+        newPageOpt.style.fontWeight = "bold";
+        pageSelect.appendChild(newPageOpt);
 
-      resp.pages.forEach(p => {
-        const opt = document.createElement("option");
-        opt.value = p.id;
-        opt.textContent = p.title;
-        pageSelect.appendChild(opt);
-      });
+        resp.pages.forEach(p => {
+          const opt = document.createElement("option");
+          opt.value = p.id;
+          opt.textContent = p.title;
+          pageSelect.appendChild(opt);
+        });
 
-      if (resp.lastSelectedPageId) {
-        pageSelect.value = resp.lastSelectedPageId;
+        if (resp.lastSelectedPageId) {
+          pageSelect.value = resp.lastSelectedPageId;
+        }
+      } else {
+        pageSelect.innerHTML = '<option value="">無法載入頁面 (請先在 Popup 同步)</option>';
       }
+    });
+  } catch (err) {
+    if (err.message.includes("Extension context invalidated")) {
+      pageSelect.innerHTML = '<option value="">擴充功能已更新，請重新整理網頁</option>';
+      alert("擴充功能已更新，請重新整理此網頁！");
     } else {
-      pageSelect.innerHTML = '<option value="">無法載入頁面 (請先在 Popup 同步)</option>';
+      pageSelect.innerHTML = '<option value="">發生未知錯誤</option>';
     }
-  });
+  }
 
+  selectionPopup.style.top = "-9999px";
+  selectionPopup.style.left = "-9999px";
   selectionPopup.style.display = "block";
   
+  const ttRect = selectionPopup.getBoundingClientRect();
   let top = rect.bottom + window.scrollY + 8;
   let left = rect.left + window.scrollX;
+  
+  if (top - window.scrollY + ttRect.height > window.innerHeight - 8) {
+    top = rect.top + window.scrollY - ttRect.height - 8;
+  }
+  if (left - window.scrollX + ttRect.width > window.innerWidth - 8) {
+    left = window.innerWidth + window.scrollX - ttRect.width - 8;
+  }
+  if (left - window.scrollX < 8) left = window.scrollX + 8;
+  if (top - window.scrollY < 8) top = window.scrollY + 8;
   
   selectionPopup.style.top = `${top}px`;
   selectionPopup.style.left = `${left}px`;

@@ -113,9 +113,16 @@ syncBtn.addEventListener("click", async () => {
   showStatus("正在從 Notion 拉取詞彙…", "loading");
 
   try {
-    const { syncedAt } = await syncUseCase.execute(token, databaseId);
+    const { syncedAt, unparsedBlocks } = await syncUseCase.execute(token, databaseId);
     lastSyncEl.textContent = formatTimestamp(syncedAt);
-    showStatus("同步成功！", "success");
+    
+    if (unparsedBlocks && unparsedBlocks.length > 0) {
+      showUnparsedModal(unparsedBlocks);
+      showStatus(`同步成功！(有 ${unparsedBlocks.length} 句無法解析)`, "success");
+    } else {
+      showStatus("同步成功！", "success");
+    }
+    
     sendToActiveTab({ type: "SYNC_COMPLETED" });
   } catch (err) {
     showStatus(`同步失敗：${err.message}`, "error");
@@ -168,6 +175,50 @@ viewVocabBtn.addEventListener("click", () => {
     url: chrome.runtime.getURL("src/presentation/vocab/vocab.html"),
   });
 });
+
+document.getElementById("closeUnparsedBtn")?.addEventListener("click", () => {
+  const modal = document.getElementById("unparsedModal");
+  modal.classList.add("hidden");
+  modal.style.display = "none";
+});
+
+// ── UI Modal logic ────────────────────────────────────────────────────────────
+
+function showUnparsedModal(unparsedBlocks) {
+  const modal = document.getElementById("unparsedModal");
+  const countEl = document.getElementById("unparsedCount");
+  const listEl = document.getElementById("unparsedList");
+  
+  countEl.textContent = unparsedBlocks.length;
+  listEl.innerHTML = "";
+  
+  // Group by pageTitle
+  const grouped = {};
+  for (const b of unparsedBlocks) {
+    const title = b.pageTitle || "未知頁面";
+    if (!grouped[title]) grouped[title] = [];
+    grouped[title].push(b.text);
+  }
+  
+  let isFirst = true;
+  for (const [title, sentences] of Object.entries(grouped)) {
+    const titleEl = document.createElement("div");
+    titleEl.style.cssText = `color: #38bdf8; font-weight: bold; margin-bottom: 6px; ${isFirst ? '' : 'margin-top: 16px;'}`;
+    titleEl.textContent = title;
+    listEl.appendChild(titleEl);
+    isFirst = false;
+    
+    for (const text of sentences) {
+      const textEl = document.createElement("div");
+      textEl.style.cssText = "color: #e2e8f0; padding-left: 10px; margin-bottom: 6px; border-left: 2px solid #f43f5e; line-height: 1.4;";
+      textEl.textContent = text;
+      listEl.appendChild(textEl);
+    }
+  }
+  
+  modal.style.display = "flex";
+  modal.classList.remove("hidden");
+}
 
 // ── Messaging helpers ─────────────────────────────────────────────────────────
 

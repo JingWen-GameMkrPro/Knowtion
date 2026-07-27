@@ -48,16 +48,20 @@ export class NotionRepositoryImpl {
     ]);
 
     const merged = Object.create(null);
+    const allUnparsed = [];
 
     for (const page of pages) {
       const pageTitle = extractPageTitle(page);
       const blocks = await this._dataSource.fetchAllBlockChildren(token, page.id);
-      const { vocabMap } = this._parseUseCase.execute(blocks, { vocabTypes, sourceTypes, pageTitle });
+      const { vocabMap, unparsedBlocks } = this._parseUseCase.execute(blocks, { vocabTypes, sourceTypes, pageTitle });
       mergeVocabInto(merged, vocabMap);
+      if (unparsedBlocks && unparsedBlocks.length > 0) {
+        allUnparsed.push(...unparsedBlocks);
+      }
     }
 
     await this._storageRepo.saveVocabCache(merged);
-    return merged;
+    return { vocabMap: merged, unparsedBlocks: allUnparsed };
   }
 
   /**

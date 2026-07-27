@@ -24,9 +24,9 @@ export class ManualSyncNotionUseCase {
    * @returns {Promise<{ vocab: Record<string, string[]>, syncedAt: string }>}
    */
   async execute(token, databaseId) {
-    const vocab    = await this._notionRepo.syncVocab(token, databaseId);
+    const { vocabMap, unparsedBlocks } = await this._notionRepo.syncVocab(token, databaseId);
     const syncedAt = new Date().toISOString();
     await this._storageRepo.saveLastSyncTimestamp(syncedAt);
-    return { vocab, syncedAt };
+    return { vocab: vocabMap, unparsedBlocks, syncedAt };
   }
 }
